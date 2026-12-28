@@ -12,20 +12,22 @@ from __future__ import annotations
 from typing import Tuple
 
 # ── Palette ───────────────────────────────────────────────────────────────
-BG          = "#0b1020"   # app background (near-black indigo)
-SURFACE     = "#131a2e"   # card surface
-SURFACE_HI  = "#1b2440"   # raised / hovered surface
-BORDER      = "#25304d"   # hairline borders
-BORDER_HI   = "#3b4a75"   # focused borders
+BG          = "#080d1c"   # app background (deep near-black indigo)
+SURFACE     = "#111830"   # card surface
+SURFACE_HI  = "#1a2342"   # raised / hovered surface
+BORDER      = "#26335c"   # hairline borders
+BORDER_HI   = "#46589a"   # focused borders
+SHADOW      = "#04060e"   # soft drop-shadow tone (darker than BG)
 
-TEXT        = "#e7ecf7"   # primary text
-TEXT_DIM    = "#94a3c4"   # secondary text
-TEXT_FAINT  = "#5f6d90"   # tertiary / hints
+TEXT        = "#e9eef9"   # primary text
+TEXT_DIM    = "#97a5c9"   # secondary text
+TEXT_FAINT  = "#66759c"   # tertiary / hints
 
 ACCENT      = "#6366f1"   # indigo-500 (primary)
 ACCENT_HI    = "#818cf8"  # indigo-400 (hover)
 ACCENT_DEEP  = "#4f46e5"  # indigo-600 (pressed)
 ACCENT_2     = "#a855f7"  # violet-500 (gradient partner)
+ACCENT_3     = "#22d3ee"  # cyan-400 (third gradient stop — progress/header)
 
 SUCCESS     = "#22c55e"
 SUCCESS_DIM = "#166534"
@@ -44,21 +46,23 @@ FONT_MONO = ("Consolas", "DejaVu Sans Mono", "monospace")
 FONT_TITLE = ("Segoe UI", 20, "bold")
 FONT_CARD = ("Segoe UI", 12, "bold")
 FONT_BODY = ("Segoe UI", 11)
+FONT_BUTTON = ("Segoe UI", 11, "bold")
 FONT_SMALL = ("Segoe UI", 9)
 FONT_TINY = ("Segoe UI", 8)
 FONT_NUM = ("Consolas", 11, "bold")
+FONT_LOG = ("Consolas", 9)
 
 # ── Geometry / motion ─────────────────────────────────────────────────────
-RADIUS = 12            # card corner radius (px)
-RADIUS_SM = 8          # small controls radius
-PAD = 14               # inner card padding
-GAP = 12               # vertical gap between cards
+RADIUS = 16            # card corner radius (px)
+RADIUS_SM = 10         # small controls radius
+PAD = 16               # inner card padding
+GAP = 14               # vertical gap between cards
 
 # Animation timings (milliseconds) — kept short so the UI feels snappy.
 ANIM_FAST = 90         # hover / press color transitions
-ANIM_SLIDE = 160       # segmented-control indicator slide
+ANIM_SLIDE = 200       # segmented-control indicator slide
 ANIM_PROGRESS = 120    # progress bar smoothing
-ANIM_ENTER = 260       # card entrance (fade/slide)
+ANIM_ENTER = 320       # card entrance (fade/slide)
 ANIM_PULSE = 1400      # "working" pulse loop
 
 FPS_MS = 16            # ~60 fps ticker for the animated widgets

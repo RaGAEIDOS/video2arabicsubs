@@ -131,8 +131,8 @@ class App:
                                highlightbackground=theme.BORDER)
         self.header.pack(fill="x", side="top")
 
-        # gradient strip
-        strip = tk.Canvas(self.header, height=3, highlightthickness=0, bd=0, bg=theme.BG)
+        # gradient strip (indigo -> violet -> cyan)
+        strip = tk.Canvas(self.header, height=4, highlightthickness=0, bd=0, bg=theme.BG)
         strip.pack(fill="x")
         self._paint_gradient(strip)
 
@@ -154,9 +154,13 @@ class App:
         text_col = tk.Frame(inner, bg=theme.BG)
         text_col.pack(side="left", fill="x", expand=True)
 
-        self.lbl_title = tk.Label(text_col, text=__app_name__, bg=theme.BG,
+        title_row = tk.Frame(text_col, bg=theme.BG)
+        title_row.pack(anchor="w")
+        self.lbl_title = tk.Label(title_row, text=__app_name__, bg=theme.BG,
                                   fg=theme.TEXT, font=("Segoe UI", 22, "bold"))
-        self.lbl_title.pack(anchor="w")
+        self.lbl_title.pack(side="left")
+        Badge(title_row, text=f"v{__version__}", tone="accent").pack(
+            side="left", padx=(10, 0), pady=(3, 0))
         self.lbl_tag = tk.Label(text_col, text="", bg=theme.BG, fg=theme.TEXT_DIM,
                                 font=theme.FONT_SMALL)
         self.lbl_tag.pack(anchor="w")
@@ -180,10 +184,15 @@ class App:
         canvas.delete("g")
         steps = 48
         for i in range(steps):
-            color = theme.lerp_color(theme.ACCENT, theme.ACCENT_2, i / (steps - 1))
+            t = i / (steps - 1)
+            # indigo -> violet (first half), violet -> cyan (second half)
+            if t < 0.5:
+                color = theme.lerp_color(theme.ACCENT, theme.ACCENT_2, t * 2)
+            else:
+                color = theme.lerp_color(theme.ACCENT_2, theme.ACCENT_3, (t - 0.5) * 2)
             x1 = int(w * i / steps)
             x2 = int(w * (i + 1) / steps) + 1
-            canvas.create_rectangle(x1, 0, x2, 3, fill=color, outline="", tags="g")
+            canvas.create_rectangle(x1, 0, x2, 4, fill=color, outline="", tags="g")
         canvas.bind("<Configure>", lambda e: self._paint_gradient(canvas))
 
     # ── body ───────────────────────────────────────────────
@@ -527,7 +536,7 @@ class App:
 
         self.log = tk.Text(b, height=12, wrap="word", bg="#0a0f1c", fg=theme.TEXT_DIM,
                            insertbackground=theme.TEXT, relief="flat",
-                           font=("Consolas", 9), state="disabled",
+                           font=theme.FONT_LOG, state="disabled",
                            highlightthickness=1, highlightbackground=theme.BORDER)
         self.log.pack(fill="both", expand=True, pady=(4, 0), ipady=4)
         self.log.tag_configure("err", foreground=theme.DANGER)

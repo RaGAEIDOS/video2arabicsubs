@@ -178,11 +178,30 @@ class Card(tk.Frame):
         # entrance fade interpolates the surface color from the app bg.
         surface = theme.lerp_color(_bg_of(self), theme.SURFACE, self._fade)
         border = theme.lerp_color(_bg_of(self), theme.BORDER, self._fade)
-        rounded_rect(self.canvas, 0, 0, w - 1, h - 1, self._radius,
-                     fill=surface, outline=border, width=1)
+        bg = _bg_of(self)
+        # soft drop shadow: a darker rounded slab peeking out at the
+        # bottom/right edges (drawn first, mostly covered by the card).
+        shadow = theme.lerp_color(bg, theme.SHADOW, self._fade)
+        rounded_rect(self.canvas, 2, 4, w + 1, h + 2, self._radius,
+                     fill=shadow, outline="", tags="bgshape")
+        # main body, inset 1px so the shadow rim stays visible.
+        rounded_rect(self.canvas, 1, 1, w - 2, h - 2, self._radius,
+                     fill=surface, outline=border, width=1, tags="bgshape")
+        # glassy top highlight just inside the border.
+        self.canvas.create_line(self._radius + 2, 2, w - self._radius - 2, 2,
+                                fill=theme.shade(surface, 0.35), width=1,
+                                tags="bgshape")
         if self._accent:
-            # thin accent bar down the start edge (mirrors for RTL via gui)
-            rounded_rect(self.canvas, 0, 6, 4, h - 7, 2, fill=theme.ACCENT, outline="")
+            # gradient accent bar down the start edge (indigo -> violet)
+            bar_h = max(4, h - 14)
+            steps = 20
+            for i in range(steps):
+                y1 = 7 + int(bar_h * i / steps)
+                y2 = 7 + int(bar_h * (i + 1) / steps) + 1
+                color = theme.lerp_color(theme.ACCENT, theme.ACCENT_2,
+                                         i / max(1, steps - 1))
+                self.canvas.create_rectangle(2, y1, 5, y2, fill=color,
+                                             outline="", tags="bgshape")
         self.canvas.tag_lower("bgshape")
         self.canvas.coords(self._body_win, self._pad, self._pad)
         try:
@@ -238,7 +257,7 @@ class ModernButton(tk.Frame):
                                 bg=_bg_of(parent), cursor="hand2")
         self.canvas.pack()
         self._label = tk.Label(self.canvas, text=shaped(self._text),
-                               bg=theme.ACCENT, fg="#ffffff", font=theme.FONT_BODY)
+                               bg=theme.ACCENT, fg="#ffffff", font=theme.FONT_BUTTON)
         self._win = self.canvas.create_window(0, 0, anchor="center", window=self._label)
 
         self._label.bind("<Enter>", self._on_enter)
@@ -272,10 +291,12 @@ class ModernButton(tk.Frame):
             base, fg = theme.SURFACE_HI, theme.TEXT_FAINT
         color = theme.lerp_color(base, press, self._press)
         color = theme.lerp_color(color, hover, self._hover)
+        self._color = color
         try:
             self._label.configure(bg=color, fg=fg)
         except tk.TclError:
             pass
+        self._redraw()
 
     def _on_label(self, _e=None) -> None:
         self.canvas.configure(width=self._label.winfo_reqwidth() + 2 * self._pad_x,
@@ -290,10 +311,15 @@ class ModernButton(tk.Frame):
             return
         if w <= 1 or h <= 1:
             return
-        self.canvas.delete("sh")
-        rounded_rect(self.canvas, 0, 0, w - 1, h - 1, theme.RADIUS_SM,
-                     fill="", outline="")
-        self.canvas.coords(self._win, w / 2, h / 2)
+        self.canvas.delete("btnshape")
+        color = getattr(self, "_color", None) or self._palette()[0]
+        # drop shadow slab, then the button body with a lightened rim.
+        rounded_rect(self.canvas, 1, 3, w, h + 1, theme.RADIUS_SM,
+                     fill=theme.shade(color, -0.45), outline="", tags="btnshape")
+        rounded_rect(self.canvas, 0, 0, w - 1, h - 2, theme.RADIUS_SM,
+                     fill=color, outline=theme.shade(color, 0.18), width=1,
+                     tags="btnshape")
+        self.canvas.coords(self._win, w / 2, (h - 2) / 2)
 
     def _tween(self, attr: str, target: float) -> None:
         def tick() -> bool:
@@ -379,7 +405,7 @@ class Switch(tk.Frame):
         knob_r = h // 2 - 3
         cx = knob_r + 3 + (w - 2 * (knob_r + 3)) * on
         c.create_oval(cx - knob_r, h / 2 - knob_r, cx + knob_r, h / 2 + knob_r,
-                      fill="#ffffff", outline="")
+                      fill="#ffffff", outline=theme.shade(track, -0.25), width=1)
 
     def _toggle(self, _e=None) -> None:
         self.var.set(not self.var.get())
@@ -452,7 +478,7 @@ class SegmentedControl(tk.Frame):
         for i, (_l, v) in enumerate(self._segments):
             active = v == cur
             try:
-                self._labels[i].configure(fg=theme.TEXT if active else theme.TEXT_DIM,
+                self._labels[i].configure(fg="#ffffff" if active else theme.TEXT_DIM,
                                           font=(theme.FONT_SMALL[0], theme.FONT_SMALL[1],
                                                 "bold" if active else "normal"))
             except tk.TclError:
@@ -501,7 +527,7 @@ class SegmentedControl(tk.Frame):
         c.place(x=0, y=0, relwidth=1, relheight=1)
         c.delete("all")
         rounded_rect(c, x1, y1, x2, y2, theme.RADIUS_SM - 2,
-                     fill=theme.SURFACE_HI, outline=theme.BORDER_HI)
+                     fill=theme.ACCENT, outline=theme.shade(theme.ACCENT, 0.25))
         c.tk.call("lower", c._w)
 
     def set(self, value: str) -> None:
@@ -587,10 +613,17 @@ class AnimatedProgress(tk.Frame):
         rounded_rect(c, 0, 0, w - 1, h - 1, h // 2, fill=theme.TRACK, outline="")
         fill_w = int(w * self._value / 100.0)
         if fill_w > h:
-            # gradient-ish: draw base fill then a lighter cap
+            # three-stop gradient: cyan lead -> indigo body -> violet tail,
+            # finished with a thin gloss line along the top of the fill.
             rounded_rect(c, 0, 0, fill_w, h - 1, h // 2, fill=theme.ACCENT, outline="")
-            cap_w = max(h, int(fill_w * 0.5))
-            rounded_rect(c, 0, 0, cap_w, h - 1, h // 2, fill=theme.ACCENT_2, outline="")
+            lead_w = max(h, int(fill_w * 0.34))
+            rounded_rect(c, 0, 0, lead_w, h - 1, h // 2, fill=theme.ACCENT_3, outline="")
+            tail_w = max(h, int(fill_w * 0.30))
+            c.create_rectangle(max(0, fill_w - tail_w), 1, fill_w, h - 1,
+                               fill=theme.ACCENT_2, outline="")
+            c.create_rectangle(3, 2, max(3, fill_w - 3), 4,
+                               fill=theme.lerp_color(theme.ACCENT, "#ffffff", 0.35),
+                               outline="")
             rounded_rect(c, 0, 0, fill_w, h - 1, h // 2, fill="", outline="")
         elif fill_w > 1:
             rounded_rect(c, 0, 0, fill_w, h - 1, fill_w // 2, fill=theme.ACCENT, outline="")
