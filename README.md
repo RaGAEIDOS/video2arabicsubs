@@ -8,7 +8,7 @@ app_port: 76
 pinned: false
 ---
 
-# 🎬 Video2ArabicSubs v0.4.2
+# 🎬 Video2ArabicSubs v0.4.3
 
 <p align="center">
   <img src="img/first-logo-design.png" width="520" alt="Video2ArabicSubs logo"/>
@@ -37,6 +37,13 @@ pinned: false
 </p>
 
 ---
+
+## ✅ ما الجديد في 0.4.3
+
+- 🪟 **إصلاح جوهري لتشغيل التفريغ على ويندوز** — ملفات Whisper المرفقة (`mel_filters.npz` وقواميس `tiktoken`) كانت غير مضمّنة داخل نسخة الـ exe، فتظهر `FileNotFoundError` بعد إصلاح مشكلة `stdout`؛ دلوقتي بقت مضمّنة في `video2arabicsubs.spec` والتفريغ يكمل لآخر الفيديو.
+- ⬇️ **زر «تحديث» داخل التطبيق** — يفحص GitHub تلقائياً عند البدء (بدون إزعاج)، يعرض الإصدار الجديد على الزر، ينزّل الحزمة مع شريط تقدّم ويتحقق من SHA-256 ويثبّتها بصمت ثم يعيد تشغيل التطبيق:
+  - ويندوز: مثبّت NSIS صامت `/S` عبر PowerShell مع طلب صلاحيات المسؤول.
+  - لينكس: `.deb` عبر `pkexec apt-get install` أو `.run` المحمول بدون صلاحيات.
 
 ## ✅ ما الجديد في 0.4.2
 
@@ -70,9 +77,9 @@ pinned: false
 | المنصة | الحزمة | الأمر |
 |--------|--------|-------|
 | 🐧 Debian / Ubuntu (**apt**) | المستودع الرسمي | `sudo apt install v2as` ← التفاصيل أدناه |
-| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.2_amd64.deb` | `sudo apt install ./v2as_0.4.2_amd64.deb` |
-| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.2-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.2-linux-x86_64.run` |
-| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.2.exe` | شغّل المُثبِّت |
+| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.3_amd64.deb` | `sudo apt install ./v2as_0.4.3_amd64.deb` |
+| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.3-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.3-linux-x86_64.run` |
+| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.3.exe` | شغّل المُثبِّت |
 
 > كل الحزم متاحة في [**GitHub Releases**](https://github.com/RaGAEIDOS/video2arabicsubs/releases) — تُبنى تلقائياً عند كل وسم إصدار عبر GitHub Actions.
 
@@ -229,7 +236,7 @@ docker run -p 8000:76 -v v2a-data:/data video2arabicsubs
 ## 🧪 الاختبار
 
 ```bash
-python tests/features_test.py   # مزايا v0.4 (الائتمان، الترتيب الطبيعي، الدفعات…) — 42 فحصاً
+python tests/features_test.py   # المزايا (الائتمان، الترتيب الطبيعي، الدفعات، المُحدِّث…) — 71 فحصاً
 python tests/smoke_test.py      # اختبار شامل E2E (محاكاة كامل لخط الإنتاج + الويب + سطح المكتب)
 python tests/demo_server.py     # خادم تجريبي بنتائج وهمية → http://127.0.0.1:8477
 python tests/screenshot.py      # توليد لقطات الواجهة للتوثيق (يحتاج DISPLAY)
@@ -242,14 +249,14 @@ python tests/screenshot.py      # توليد لقطات الواجهة للتو�
 ## 🛠️ بناء الحزم
 
 ```bash
-./scripts/build-deb.sh          # → dist/v2as_0.4.2_amd64.deb         (خفيفة ~1.1MB)
-./scripts/build-run.sh          # → dist/v2as-0.4.2-linux-x86_64.run   (محمول، بدون صلاحيات)
+./scripts/build-deb.sh          # → dist/v2as_0.4.3_amd64.deb         (خفيفة ~1.1MB)
+./scripts/build-run.sh          # → dist/v2as-0.4.3-linux-x86_64.run   (محمول، بدون صلاحيات)
 ./scripts/build-apt-repo.sh     # → build/apt-repo/   (pool + dists جاهزة لنشر gh-pages)
 
 # ويندوز:
 pip install -r requirements-build.txt
 pyinstaller --clean video2arabicsubs.spec     # → dist/Video2ArabicSubs/
-makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.2.exe
+makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.3.exe
 # أو build.bat الذي يفعل الثلاثة معاً
 ```
 
@@ -301,6 +308,7 @@ video2arabicsubs/
 │   ├── gui.py                    #    الواجهة العصرية ثنائية اللغة
 │   ├── widgets.py                #    بطاقات/أزرار/مفاتيح/شريط تقدّم متحرّك
 │   ├── theme.py · i18n.py        #    الهوية البصرية + جدول الترجمات
+│   ├── updater.py                #    فحص/تنزيل/تثبيت التحديثات تلقائياً
 │   └── processor.py              #    خيط خلفي + طابور أحداث (لا تعلّق)
 ├── web/                          # 🌐 الويب (FastAPI + static/)
 ├── packaging/                    # 📦 قوالب التغليف (المُشغّل + ملفات deb)

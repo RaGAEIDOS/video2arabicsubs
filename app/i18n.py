@@ -120,6 +120,22 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "dlg.error_title": "خطأ",
         "dlg.warn_title": "تحذير",
         "dlg.confirm_stop": "إيقاف المعالجة الحالية؟",
+
+        # ── In-app updater ────────────────────────────────────────────
+        "update.check": "⬇ تحديث",
+        "update.checking": "جارٍ البحث عن تحديث…",
+        "update.busy": "هناك عملية تحديث قيد التنفيذ بالفعل.",
+        "update.available": "يتوفر إصدار جديد {version} — اضغط «تحديث» للتثبيت.",
+        "update.button_available": "⬇ تحديث {version}",
+        "update.button_progress": "⬇ {percent}%",
+        "update.up_to_date": "لديك أحدث إصدار ({version}).",
+        "update.error": "تعذّر التحقق من التحديثات: {error}",
+        "update.confirm_title": "تحديث التطبيق",
+        "update.confirm": "تنزيل وتثبيت الإصدار {version} الآن؟ سيُعاد تشغيل التطبيق تلقائياً.",
+        "update.downloading": "جارٍ تنزيل التحديث…",
+        "update.downloaded": "تم تنزيل التحديث، جارٍ التثبيت…",
+        "update.installing": "جارٍ تثبيت التحديث — قد يظهر طلب صلاحيات المسؤول…",
+        "update.installed": "تم تثبيت التحديث — سيعاد تشغيل التطبيق الآن.",
     },
     # ── English mirror ─────────────────────────────────────────────────
     "en": {
@@ -206,6 +222,21 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "dlg.error_title": "Error",
         "dlg.warn_title": "Warning",
         "dlg.confirm_stop": "Stop the current processing?",
+
+        "update.check": "⬇ Update",
+        "update.checking": "Checking for updates…",
+        "update.busy": "An update is already in progress.",
+        "update.available": "New version {version} is available — press “Update” to install.",
+        "update.button_available": "⬇ Update {version}",
+        "update.button_progress": "⬇ {percent}%",
+        "update.up_to_date": "You have the latest version ({version}).",
+        "update.error": "Could not check for updates: {error}",
+        "update.confirm_title": "Update application",
+        "update.confirm": "Download and install version {version} now? The app will restart automatically.",
+        "update.downloading": "Downloading update…",
+        "update.downloaded": "Update downloaded, installing…",
+        "update.installing": "Installing update — you may see an administrator prompt…",
+        "update.installed": "Update installed — restarting the app now.",
     },
 }
 

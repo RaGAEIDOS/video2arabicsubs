@@ -27,6 +27,7 @@ from app import __app_name__, __version__
 from app import i18n, theme
 from app.processor import Processor, default_options
 from app.reshape import shaped
+from app.updater import Updater
 from app.widgets import (
     AnimatedProgress,
     Badge,
@@ -84,6 +85,10 @@ class App:
         self.selected: int | None = None
 
         self.processor = Processor()
+        self.updater = Updater(system=sys.platform)
+        self._update_asset = None
+        self._update_version = None
+        self._update_progress_bucket = -1
         self._burn = burn_status()
         self._closing = False
         self._ticker = None
@@ -109,6 +114,8 @@ class App:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._apply_language()
         self._start_ticker()
+        # Silent update check shortly after startup (never blocks the UI).
+        self.root.after(1500, self._auto_check_updates)
 
     # ── window ─────────────────────────────────────────────
     def _build_root(self):
@@ -168,6 +175,10 @@ class App:
         # right side controls
         ctrl = tk.Frame(inner, bg=theme.BG)
         ctrl.pack(side="right")
+
+        self.btn_update = ModernButton(ctrl, text=self._t("update.check"), kind="ghost",
+                                       command=self._on_update_click)
+        self.btn_update.pack(side="left", padx=(0, 8))
 
         self.btn_github = ModernButton(ctrl, text="GitHub  ★", kind="ghost",
                                        command=self._open_github)
@@ -671,6 +682,7 @@ class App:
         self.card_job.set_title(tr("job.title"), "⏳")
         self.btn_start.set_text(tr("job.start"))
         self.btn_stop.set_text(tr("job.stop"))
+        self._refresh_update_button()
         self._update_model_hint()
         self._update_burn_hint()
         self._refresh_translatable()
@@ -899,6 +911,7 @@ class App:
                 return
             try:
                 self._drain_events()
+                self._drain_update_events()
             except Exception:  # noqa: BLE001 — a paint error must not kill the loop
                 pass
             self._ticker = self.root.after(60, tick)
@@ -965,6 +978,80 @@ class App:
             return float(self.lbl_percent.cget("text").rstrip("%") or 0)
         except Exception:  # noqa: BLE001
             return 0.0
+
+    # ── in-app updater ─────────────────────────────────────
+    def _auto_check_updates(self):
+        try:
+            self.updater.check(silent=True)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _refresh_update_button(self):
+        if getattr(self, "btn_update", None) is None:
+            return
+        if self._update_version:
+            self.btn_update.set_text(
+                self._t("update.button_available", version=self._update_version))
+        else:
+            self.btn_update.set_text(self._t("update.check"))
+
+    def _on_update_click(self):
+        if self.updater.is_busy:
+            self._log(self._t("update.busy"), "info")
+            return
+        if self._update_asset is not None:
+            from tkinter import messagebox
+            if not messagebox.askyesno(
+                self._t("update.confirm_title"),
+                shaped(self._t("update.confirm", version=self._update_version)),
+                parent=self.root,
+            ):
+                return
+            self.btn_update.configure_state("disabled")
+            self._update_progress_bucket = -1
+            self._log(self._t("update.downloading"), "info")
+            if not self.updater.download_and_install(self._update_asset,
+                                                     self._update_version):
+                self.btn_update.configure_state("normal")
+            return
+        self._log(self._t("update.checking"), "info")
+        self.updater.check(silent=False)
+
+    def _drain_update_events(self):
+        for ev in self.updater.drain():
+            t = ev.get("type")
+            if t == "update_available":
+                self._update_version = ev.get("version")
+                self._update_asset = ev.get("asset")
+                self._update_progress_bucket = -1
+                self.btn_update.set_kind("primary")
+                self.btn_update.configure_state("normal")
+                self._refresh_update_button()
+                self._log(self._t("update.available", version=self._update_version), "ok")
+            elif t == "update_none":
+                if not ev.get("silent"):
+                    self.btn_update.configure_state("normal")
+                    self._log(self._t("update.up_to_date",
+                                      version=ev.get("version", __version__)), "info")
+            elif t == "update_error":
+                self.btn_update.configure_state("normal")
+                self._refresh_update_button()
+                if not ev.get("silent"):
+                    self._log(self._t("update.error", error=ev.get("error", "")), "err")
+            elif t == "update_progress":
+                pct = float(ev.get("percent") or 0.0)
+                bucket = int(pct // 2)
+                if bucket != self._update_progress_bucket:
+                    self._update_progress_bucket = bucket
+                    self.btn_update.set_text(
+                        self._t("update.button_progress", percent=f"{pct:.0f}"))
+            elif t == "update_downloaded":
+                self._log(self._t("update.downloaded"), "info")
+            elif t == "update_installing":
+                self._log(self._t("update.installing"), "info")
+            elif t == "update_installed":
+                self._log(self._t("update.installed"), "ok")
+                self.root.after(1200, self._exit)
 
     # ── tray / close ───────────────────────────────────────
     def _setup_tray(self):

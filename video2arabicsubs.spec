@@ -10,9 +10,19 @@
 
 block_cipher = None
 
+from PyInstaller.utils.hooks import collect_data_files
+
+# Package data files MUST be listed explicitly: PyInstaller only traces
+# Python imports. Whisper loads these at runtime relative to its package
+# folder — without them transcribing fails with
+# ``FileNotFoundError: .../whisper/assets/mel_filters.npz``:
+#   • whisper/assets/mel_filters.npz (mel filterbank)
+#   • whisper/assets/gpt2.tiktoken, multilingual.tiktoken (vocabularies)
+#   • whisper/normalizers/english.json
 datas = [
     ("img", "img"),
     ("requirements.txt", "."),
+    *collect_data_files("whisper"),
 ]
 
 a = Analysis(
@@ -35,6 +45,7 @@ a = Analysis(
         "app",
         "app.gui",
         "app.processor",
+        "app.updater",
         "app.widgets",
         "app.theme",
         "app.i18n",

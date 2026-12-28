@@ -200,6 +200,183 @@ def test_reshape() -> None:
           not any("\ufe70" <= ch <= "\ufefc" for ch in tagline), repr(tagline))
 
 
+def test_updater() -> None:
+    print("\n[M17] in-app updater (app/updater.py)")
+    import hashlib
+    import time
+    from app import updater as up
+
+    # Version helpers ---------------------------------------------------
+    check("parse_version handles v-prefix", up.parse_version("v0.4.2") == (0, 4, 2))
+    check("parse_version handles prerelease", up.parse_version("0.4.3-beta.1") == (0, 4, 3))
+    check("is_newer detects newer patch", up.is_newer("0.4.3", "0.4.2"))
+    check("is_newer detects minor bump", up.is_newer("0.5", "0.4.9"))
+    check("is_newer same version is False", not up.is_newer("0.4.2", "0.4.2"))
+    check("is_newer older is False", not up.is_newer("0.4.1", "0.4.2"))
+
+    # Asset selection ---------------------------------------------------
+    assets = [up.Asset("Video2ArabicSubs-Setup-0.4.3.exe", "u1"),
+              up.Asset("v2as_0.4.3_amd64.deb", "u2"),
+              up.Asset("v2as-0.4.3-linux-x86_64.run", "u3")]
+    win = up.select_asset(assets, system="win32")
+    check("windows picks the Setup exe", win is not None and win.name.endswith(".exe"))
+    lin = up.select_asset(assets, system="linux")
+    check("linux picks deb or run", lin is not None and
+          (lin.name.endswith(".deb") or lin.name.endswith(".run")))
+    deb_only = [up.Asset("v2as_0.4.3_amd64.deb", "u2")]
+    lin2 = up.select_asset(deb_only, system="linux")
+    check("linux falls back to deb when only deb exists",
+          lin2 is not None and lin2.name.endswith(".deb"))
+    check("unsupported platform gets no asset",
+          up.select_asset(assets, system="darwin") is None)
+    fb = up._fallback_assets("0.4.3")
+    names = [a.name for a in fb]
+    check("fallback assets use release naming",
+          "Video2ArabicSubs-Setup-0.4.3.exe" in names and
+          "v2as_0.4.3_amd64.deb" in names and
+          "v2as-0.4.3-linux-x86_64.run" in names, str(names))
+    check("fallback URLs point at v-tag",
+          all("/releases/download/v0.4.3/" in a.url for a in fb))
+
+    # Filename sanitisation ---------------------------------------------
+    check("safe_filename strips directories",
+          up.safe_filename("../../evil.exe") == "evil.exe")
+    check("safe_filename removes odd chars",
+          " " not in up.safe_filename("a b c.exe"))
+
+    # Install plans -----------------------------------------------------
+    script = up.windows_helper_script(1234, r"C:\tmp\setup.exe",
+                                      r"C:\Program Files\Video2ArabicSubs\Video2ArabicSubs.exe")
+    check("windows helper waits for pid",
+          "$processId = 1234" in script and "Wait-Process -Id $processId" in script)
+    check("windows helper runs silent installer with UAC",
+          "/S" in script and "-Verb RunAs" in script)
+    check("windows helper relaunches app", "Start-Process -FilePath $exe" in script)
+    win_plan = up.build_install_plan(r"C:\tmp\Video2ArabicSubs-Setup-0.4.3.exe",
+                                     version="0.4.3", system="win32", pid=99,
+                                     exe_path=r"C:\Program Files\Video2ArabicSubs\Video2ArabicSubs.exe")
+    check("windows plan kind", win_plan["kind"] == "windows" and win_plan["action"] == "exit")
+    deb_plan = up.build_install_plan("/tmp/v2as_0.4.3_amd64.deb", version="0.4.3", system="linux")
+    check("deb plan uses pkexec apt-get",
+          deb_plan["kind"] == "deb" and deb_plan["command"][:3] == ["pkexec", "apt-get", "install"]
+          and deb_plan["command"][-1].endswith(".deb"), str(deb_plan))
+    run_plan = up.build_install_plan("/tmp/v2as-0.4.3-linux-x86_64.run", version="0.4.3", system="linux")
+    check("run plan installs with --no-start",
+          run_plan["kind"] == "run" and run_plan["command"] == ["bash", "/tmp/v2as-0.4.3-linux-x86_64.run", "--no-start"])
+    unk = up.build_install_plan("/tmp/readme.txt", system="linux")
+    check("unknown file rejected", unk["kind"] == "unknown" and unk["action"] == "error")
+
+    # download_file against a local HTTP server --------------------------
+    import functools
+    import http.server
+    import socketserver
+    with tempfile.TemporaryDirectory() as tmp:
+        payload = os.urandom(150_000)
+        with open(os.path.join(tmp, "blob.bin"), "wb") as fh:
+            fh.write(payload)
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp)
+
+        class QuietServer(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+
+        class QuietHandler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+        handler_cls = functools.partial(QuietHandler, directory=tmp)
+        srv = QuietServer(("127.0.0.1", 0), handler_cls)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/blob.bin"
+            dest = os.path.join(tmp, "out", "blob.bin")
+            seen = []
+            digest = hashlib.sha256(payload).hexdigest()
+            up.download_file(url, dest, progress=lambda d, tot: seen.append((d, tot)),
+                             expected_sha256="sha256:" + digest)
+            with open(dest, "rb") as fh:
+                got = fh.read()
+            check("download writes identical bytes", got == payload)
+            check("download reports progress with total",
+                  bool(seen) and seen[-1][0] == len(payload) and seen[-1][1] == len(payload),
+                  str(seen[-2:]))
+            bad_dest = os.path.join(tmp, "out", "bad.bin")
+            raised = False
+            try:
+                up.download_file(url, bad_dest, expected_sha256="0" * 64)
+            except Exception:
+                raised = True
+            check("digest mismatch raises", raised)
+            check("mismatch leaves no partial/dest files",
+                  not os.path.exists(bad_dest) and not os.path.exists(bad_dest + ".part"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    # Updater event flow (network mocked) ---------------------------------
+    real_fetch = up.fetch_latest_release
+    real_download = up.download_file
+    real_install = up.install_update
+    try:
+        release = up.ReleaseInfo(
+            version="0.4.3", tag="v0.4.3",
+            assets=[up.Asset("Video2ArabicSubs-Setup-0.4.3.exe", "http://x/setup.exe",
+                             size=10, digest=""),
+                    up.Asset("v2as_0.4.3_amd64.deb", "http://x/v2as.deb")])
+        up.fetch_latest_release = lambda timeout=8: release
+        u = up.Updater(current_version="0.4.2", system="win32")
+        u.check(silent=True)
+        u._thread.join(5)
+        evs = u.drain()
+        avail = [e for e in evs if e.get("type") == "update_available"]
+        check("update_available emitted with platform asset",
+              len(avail) == 1 and avail[0]["asset"].name == "Video2ArabicSubs-Setup-0.4.3.exe",
+              str(evs))
+        check("pending asset stored", u.asset is not None and u.asset.name.endswith(".exe"))
+
+        u2 = up.Updater(current_version="0.4.3", system="win32")
+        u2.check(silent=True)
+        u2._thread.join(5)
+        check("same version → update_none",
+              any(e.get("type") == "update_none" for e in u2.drain()))
+
+        up.fetch_latest_release = lambda timeout=8: up.ReleaseInfo(
+            version="0.4.4", tag="v0.4.4",
+            assets=[up.Asset("v2as_0.4.4_amd64.deb", "http://x/v2as.deb")])
+        u3 = up.Updater(current_version="0.4.3", system="win32")
+        u3.check(silent=True)
+        u3._thread.join(5)
+        check("missing platform asset → update_error",
+              any(e.get("type") == "update_error" for e in u3.drain()))
+
+        # download + install flow
+        up.fetch_latest_release = lambda timeout=8: release
+        u4 = up.Updater(current_version="0.4.2", system="win32")
+        u4.check(silent=True)
+        u4._thread.join(5)
+        u4.drain()
+        steps = []
+        up.download_file = lambda url, dest, progress=None, expected_sha256="": (
+            os.makedirs(os.path.dirname(dest), exist_ok=True),
+            open(dest, "wb").write(b"x"),
+            progress and progress(10, 10),
+            dest)[-1]
+        up.install_update = lambda *a, **k: (steps.append("install"), {"action": "exit"})[1]
+        u4.download_and_install()
+        u4._thread.join(5)
+        evs4 = u4.drain()
+        kinds = [e.get("type") for e in evs4]
+        check("download→install event sequence",
+              "update_progress" in kinds and "update_downloaded" in kinds and
+              "update_installing" in kinds and "update_installed" in kinds and
+              kinds.index("update_downloaded") < kinds.index("update_installed"), str(kinds))
+        check("install_update called", steps == ["install"])
+    finally:
+        up.fetch_latest_release = real_fetch
+        up.download_file = real_download
+        up.install_update = real_install
+
+
 def main() -> int:
     test_options_defaults()
     test_credit()
@@ -207,6 +384,7 @@ def main() -> int:
     test_scan()
     test_run_batch()
     test_reshape()
+    test_updater()
     print(f"\n{'=' * 50}\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 
