@@ -19,6 +19,29 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
+def _ensure_console_streams() -> None:
+    """Give the process real stdout/stderr when it has none.
+
+    The Windows build is a PyInstaller *windowed* exe (``console=False``),
+    which leaves ``sys.stdout``/``sys.stderr`` as ``None``. The first
+    library that writes to a stream then crashes the job — Whisper's
+    model download is the first to trip it (its ``tqdm`` bar writes to
+    stderr: ``AttributeError: 'NoneType' object has no attribute
+    'write'``, leaving a 0-byte model file behind). Point any missing
+    stream at the null device so such writes are silently discarded;
+    the GUI reports progress through its own event queue anyway.
+    """
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name, None) is None:
+            try:
+                setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+            except Exception:  # noqa: BLE001 — never block startup on this
+                pass
+
+
+_ensure_console_streams()
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="v2as",
