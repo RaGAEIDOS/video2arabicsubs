@@ -8,7 +8,7 @@ app_port: 76
 pinned: false
 ---
 
-# 🎬 Video2ArabicSubs v0.4.3
+# 🎬 Video2ArabicSubs v0.4.4
 
 <p align="center">
   <img src="img/first-logo-design.png" width="520" alt="Video2ArabicSubs logo"/>
@@ -37,6 +37,11 @@ pinned: false
 </p>
 
 ---
+
+## ✅ ما الجديد في 0.4.4
+
+- 🌐 **إصلاح الترجمة المحلية (Argos) مع PyTorch الحديث** — محرك Argos 1.11 يستخدم مُجزِّئ جمل Stanza اللي بيحمّل checkpoint قديم بـ `weights_only=True`، فبيفشل مع PyTorch 2.16+ برسالة `Cannot use weights_only=True with a checkpoint that is not in the zipfile format`؛ دلوقتي التحميل بيتصلّح تلقائياً قبل الترجمة فالترجمة العربية المحلية بدون إنترنت بتشتغل مع أحدث PyTorch (اختبار حقيقي على 74 فحصاً).
+- 🔁 **إصلاح إعادة تشغيل نسخة `.run` المحمولة** بعد التحديث من داخل التطبيق (كانت بتدوّر على مسار غير صحيح).
 
 ## ✅ ما الجديد في 0.4.3
 
@@ -77,9 +82,9 @@ pinned: false
 | المنصة | الحزمة | الأمر |
 |--------|--------|-------|
 | 🐧 Debian / Ubuntu (**apt**) | المستودع الرسمي | `sudo apt install v2as` ← التفاصيل أدناه |
-| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.3_amd64.deb` | `sudo apt install ./v2as_0.4.3_amd64.deb` |
-| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.3-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.3-linux-x86_64.run` |
-| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.3.exe` | شغّل المُثبِّت |
+| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.4_amd64.deb` | `sudo apt install ./v2as_0.4.4_amd64.deb` |
+| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.4-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.4-linux-x86_64.run` |
+| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.4.exe` | شغّل المُثبِّت |
 
 > كل الحزم متاحة في [**GitHub Releases**](https://github.com/RaGAEIDOS/video2arabicsubs/releases) — تُبنى تلقائياً عند كل وسم إصدار عبر GitHub Actions.
 
@@ -236,7 +241,7 @@ docker run -p 8000:76 -v v2a-data:/data video2arabicsubs
 ## 🧪 الاختبار
 
 ```bash
-python tests/features_test.py   # المزايا (الائتمان، الترتيب الطبيعي، الدفعات، المُحدِّث…) — 71 فحصاً
+python tests/features_test.py   # المزايا (الائتمان، الترتيب الطبيعي، الدفعات، المُحدِّث، إصلاح Stanza…) — 74 فحصاً
 python tests/smoke_test.py      # اختبار شامل E2E (محاكاة كامل لخط الإنتاج + الويب + سطح المكتب)
 python tests/demo_server.py     # خادم تجريبي بنتائج وهمية → http://127.0.0.1:8477
 python tests/screenshot.py      # توليد لقطات الواجهة للتوثيق (يحتاج DISPLAY)
@@ -249,14 +254,14 @@ python tests/screenshot.py      # توليد لقطات الواجهة للتو�
 ## 🛠️ بناء الحزم
 
 ```bash
-./scripts/build-deb.sh          # → dist/v2as_0.4.3_amd64.deb         (خفيفة ~1.1MB)
-./scripts/build-run.sh          # → dist/v2as-0.4.3-linux-x86_64.run   (محمول، بدون صلاحيات)
+./scripts/build-deb.sh          # → dist/v2as_0.4.4_amd64.deb         (خفيفة ~1.1MB)
+./scripts/build-run.sh          # → dist/v2as-0.4.4-linux-x86_64.run   (محمول، بدون صلاحيات)
 ./scripts/build-apt-repo.sh     # → build/apt-repo/   (pool + dists جاهزة لنشر gh-pages)
 
 # ويندوز:
 pip install -r requirements-build.txt
 pyinstaller --clean video2arabicsubs.spec     # → dist/Video2ArabicSubs/
-makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.3.exe
+makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.4.exe
 # أو build.bat الذي يفعل الثلاثة معاً
 ```
 

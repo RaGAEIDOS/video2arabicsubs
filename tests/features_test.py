@@ -377,6 +377,36 @@ def test_updater() -> None:
         up.install_update = real_install
 
 
+def test_offline_stanza_patch() -> None:
+    """Stanza's legacy tokenizer checkpoints must load on torch >= 2.16."""
+    import importlib
+    import tempfile
+
+    from core import translate as tr
+
+    check("stanza patch helper exists", callable(getattr(tr, "_patch_stanza_checkpoint_loader", None)))
+    try:
+        mod = importlib.import_module("stanza.models.tokenization.trainer")
+    except Exception:  # noqa: BLE001 — older Argos without Stanza
+        check("stanza patch is a no-op when stanza is absent", True)
+        return
+    tr._patch_stanza_checkpoint_loader()
+    tr._patch_stanza_checkpoint_loader()  # idempotent
+    check("tokenize trainer marked patched", getattr(mod, "_v2as_torch_patch", False) is True)
+    try:
+        import os
+        import torch
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "legacy.pt")
+            torch.save({"config": {}, "weights": [1, 2, 3]}, path,
+                       _use_new_zipfile_serialization=False)
+            loaded = mod.torch.load(path, lambda s, l: s, weights_only=True)
+            check("legacy stanza checkpoint loads via patched torch.load",
+                  loaded.get("weights") == [1, 2, 3])
+    except Exception as exc:  # noqa: BLE001
+        check("legacy stanza checkpoint loads via patched torch.load", False, repr(exc))
+
+
 def main() -> int:
     test_options_defaults()
     test_credit()
@@ -385,6 +415,7 @@ def main() -> int:
     test_run_batch()
     test_reshape()
     test_updater()
+    test_offline_stanza_patch()
     print(f"\n{'=' * 50}\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

@@ -243,6 +243,49 @@ def offline_available() -> bool:
         return False
 
 
+def _patch_stanza_checkpoint_loader() -> None:
+    """Let Stanza's tokenizer load its legacy checkpoints on newer PyTorch.
+
+    ``argostranslate>=1.11`` splits sentences with Stanza's ``tokenize`` (+
+    ``mwt``) models shipped inside the language package. Stanza 1.10 calls
+    ``torch.load(..., weights_only=True)`` on those pre-1.6 pickle checkpoints,
+    which PyTorch 2.16+ rejects with ``UnpicklingError: Cannot use
+    weights_only=True with a checkpoint that is not in the zipfile format``.
+    The checkpoints come from the installed Argos package itself (trusted local
+    files), so force ``weights_only=False`` for *those two trainer modules'*
+    loads only — Whisper's own strict loads are untouched.
+    """
+    import importlib
+
+    for mod_name in (
+        "stanza.models.tokenization.trainer",
+        "stanza.models.mwt.trainer",
+    ):
+        try:
+            mod = importlib.import_module(mod_name)
+        except Exception:  # noqa: BLE001 — older Argos / Stanza not used
+            continue
+        if getattr(mod, "_v2as_torch_patch", False):
+            continue
+        real_torch = getattr(mod, "torch", None)
+        if real_torch is None or not hasattr(real_torch, "load"):
+            continue
+
+        class _TorchProxy:
+            def __init__(self, real):
+                self._real = real
+
+            def __getattr__(self, name):
+                return getattr(self._real, name)
+
+            def load(self, *args, **kwargs):
+                kwargs["weights_only"] = False
+                return self._real.load(*args, **kwargs)
+
+        mod.torch = _TorchProxy(real_torch)
+        mod._v2as_torch_patch = True
+
+
 def _offline_pair(source: str, target: str):
     """Installed Argos translation object for source→target, or ``None``."""
     src = (source or "en").strip().lower()
@@ -255,6 +298,7 @@ def _offline_pair(source: str, target: str):
     try:
         from argostranslate import translate as argos
 
+        _patch_stanza_checkpoint_loader()
         # Official lookup (handles this version's translations_from layout).
         translation = argos.get_translation_from_codes(src, target)
     except Exception:  # noqa: BLE001 — not installed / unknown code
