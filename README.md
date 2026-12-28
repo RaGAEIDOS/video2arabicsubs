@@ -8,7 +8,7 @@ app_port: 76
 pinned: false
 ---
 
-# 🎬 Video2ArabicSubs v0.4.1
+# 🎬 Video2ArabicSubs v0.4.2
 
 <p align="center">
   <img src="img/first-logo-design.png" width="520" alt="Video2ArabicSubs logo"/>
@@ -38,6 +38,11 @@ pinned: false
 
 ---
 
+## ✅ ما الجديد في 0.4.2
+
+- 🪟 **إصلاح تشغيل نسخة ويندوز** — التطبيق كان ينهار فور الضغط على «ابدأ الترجمة» برسالة `'NoneType' object has no attribute 'write'` (بسبب غياب stdout/stderr في النسخة النافذية)؛ دلوقتي الترجمة بتكمل للآخر، والملفات النموذجية الفارغة التالفة بتتنزّل من جديد تلقائياً.
+- ✨ **تصميم أجمل** — ألوان أعمق، بطاقات بحواف أنعم وظلال خفيفة، أزرار مدوّرة بظل وتدرّج، شريط تقدّم ثلاثي الألوان، وشارة إصدار بجانب العنوان.
+
 ## ✅ ما الجديد في 0.4.1
 
 - 🧭 **كارت الخيارات بقى قابلاً للتمرير** — عمود البطاقات يتمدّد ملي شاشتك أو يتحرّك بالعجلة/الشريط لما المحتوى يكبر، ف**كل المفاتيح تحت «إضافات»** (سطر الرؤية · حرق الترجمة · BOM) صارت ظاهرة في أي حجم نافذة — مع تمرير بالعجلة فوق أي عنصر.
@@ -65,9 +70,9 @@ pinned: false
 | المنصة | الحزمة | الأمر |
 |--------|--------|-------|
 | 🐧 Debian / Ubuntu (**apt**) | المستودع الرسمي | `sudo apt install v2as` ← التفاصيل أدناه |
-| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.1_amd64.deb` | `sudo apt install ./v2as_0.4.1_amd64.deb` |
-| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.1-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.1-linux-x86_64.run` |
-| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.1.exe` | شغّل المُثبِّت |
+| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.2_amd64.deb` | `sudo apt install ./v2as_0.4.2_amd64.deb` |
+| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.2-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.2-linux-x86_64.run` |
+| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.2.exe` | شغّل المُثبِّت |
 
 > كل الحزم متاحة في [**GitHub Releases**](https://github.com/RaGAEIDOS/video2arabicsubs/releases) — تُبنى تلقائياً عند كل وسم إصدار عبر GitHub Actions.
 
@@ -237,14 +242,14 @@ python tests/screenshot.py      # توليد لقطات الواجهة للتو�
 ## 🛠️ بناء الحزم
 
 ```bash
-./scripts/build-deb.sh          # → dist/v2as_0.4.1_amd64.deb         (خفيفة ~1.1MB)
-./scripts/build-run.sh          # → dist/v2as-0.4.1-linux-x86_64.run   (محمول، بدون صلاحيات)
+./scripts/build-deb.sh          # → dist/v2as_0.4.2_amd64.deb         (خفيفة ~1.1MB)
+./scripts/build-run.sh          # → dist/v2as-0.4.2-linux-x86_64.run   (محمول، بدون صلاحيات)
 ./scripts/build-apt-repo.sh     # → build/apt-repo/   (pool + dists جاهزة لنشر gh-pages)
 
 # ويندوز:
 pip install -r requirements-build.txt
 pyinstaller --clean video2arabicsubs.spec     # → dist/Video2ArabicSubs/
-makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.1.exe
+makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.2.exe
 # أو build.bat الذي يفعل الثلاثة معاً
 ```
 
