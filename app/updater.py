@@ -360,9 +360,15 @@ def _linux_relaunch_path(version: Optional[str] = None) -> Optional[str]:
             return cand
     home = os.path.expanduser("~")
     if version:
-        cand = os.path.join(home, ".local", "share", f"v2as-{str(version).lstrip('v')}", "v2as")
-        if os.path.exists(cand):
-            return cand
+        ver = str(version).lstrip("v")
+        # The portable .run extracts to ~/.local/share/v2as-<v>/v2as-<v>/v2as
+        # (and links ~/.local/bin/v2as to it).
+        for cand in (
+            os.path.join(home, ".local", "share", f"v2as-{ver}", f"v2as-{ver}", "v2as"),
+            os.path.join(home, ".local", "share", f"v2as-{ver}", "v2as"),
+        ):
+            if os.path.exists(cand):
+                return cand
     cand = os.path.join(home, ".local", "bin", "v2as")
     if os.path.exists(cand):
         return cand
