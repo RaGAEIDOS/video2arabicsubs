@@ -442,8 +442,18 @@ def test_update_controller() -> None:
     )
     rel_new = app_up.ReleaseInfo(
         version="9.9.9", tag="v9.9.9", notes="Release notes",
-        assets=[app_up.Asset("Video2ArabicSubs-Setup-9.9.9.exe", "http://x/new.exe", 1234)],
+        assets=[
+            app_up.Asset("Video2ArabicSubs-Setup-9.9.9.exe", "http://x/new.exe", 1234),
+            app_up.Asset("v2as_9.9.9_amd64.deb", "http://x/new.deb", 1234),
+            app_up.Asset("v2as-9.9.9-linux-x86_64.run", "http://x/new.run", 1234),
+        ],
     )
+    # The updater picks the asset matching the OS running the tests (Windows
+    # CI uses the .exe, Linux CI uses the .deb or .run).
+    expected_asset = app_up.select_asset(rel_new.assets)
+    check("an installable asset is selected for this OS",
+          expected_asset is not None, f"platform={sys.platform}")
+    expected_name = expected_asset.name if expected_asset else ""
     c = up_mod.UpdateController(current_version="0.4.5")
 
     with mock.patch.object(up_mod, "fetch_latest_release", return_value=None):
@@ -462,7 +472,7 @@ def test_update_controller() -> None:
     check("newer version → available",
           st["phase"] == "available" and st["available"] is True
           and st["version"] == "9.9.9"
-          and st["asset"] == "Video2ArabicSubs-Setup-9.9.9.exe", str(st))
+          and st["asset"] == expected_name and expected_name, str(st))
     check("notes forwarded to the UI", st["notes"] == "Release notes", str(st))
 
     c.reset()
@@ -474,7 +484,7 @@ def test_update_controller() -> None:
 
     def fake_install(asset, version):
         check("installer receives the selected asset",
-              asset.name == "Video2ArabicSubs-Setup-9.9.9.exe"
+              asset.name == expected_name
               and version == "9.9.9", f"{asset.name} {version}")
         c._updater.events.put({"type": "update_progress", "percent": 42.0,
                                "downloaded": 42, "total": 100})

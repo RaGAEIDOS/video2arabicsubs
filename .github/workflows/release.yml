@@ -50,7 +50,7 @@ jobs:
       - name: Feature tests (v0.4 macros)
         run: python tests/features_test.py
 
-      - name: YouTube + GPU tests (v0.4.5)
+      - name: YouTube + GPU + updater tests
         run: python tests/youtube_gpu_test.py
 
       - name: Smoke tests (pipeline + web + desktop shim)
