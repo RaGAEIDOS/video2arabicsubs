@@ -1,0 +1,17 @@
+Origin: Video2ArabicSubs
+Label: Video2ArabicSubs
+Suite: stable
+Codename: stable
+Date: Thu, 31 Dec 2026 02:02:54 UTC
+Architectures: amd64
+Components: main
+Description: Video2ArabicSubs official apt repository
+MD5Sum:
+ b2cdad9b77b427e8acb59b20973c174c 1290 main/binary-amd64/Packages
+ f8082fa31e0861b3672756e203007744 830 main/binary-amd64/Packages.gz
+SHA1:
+ ccf4c6fe9470209b80fd1d05deded9f36238020d 1290 main/binary-amd64/Packages
+ 3d3a1b6fd3172c0eb9e311e67baf58234d17cce1 830 main/binary-amd64/Packages.gz
+SHA256:
+ 3d165a3021c979ea612c29505e7c4abd5b9c476e45b9d0e618457a9069affae5 1290 main/binary-amd64/Packages
+ c2a50cf11cd993d51be7b542489b29a23904c2c5de914e36afa0e2d921235a0d 830 main/binary-amd64/Packages.gz
