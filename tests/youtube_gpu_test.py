@@ -427,6 +427,105 @@ def test_web_health_shape() -> None:
           default_yt.prefer_youtube_subs is True)
 
 
+def test_update_controller() -> None:
+    print("\n[W2] In-app updater in the modern web UI")
+    try:
+        from web import updates as up_mod
+        from app import updater as app_up
+    except Exception as exc:  # noqa: BLE001 — web/updater deps optional
+        print(f"  (skipped: {exc})")
+        return
+
+    rel_old = app_up.ReleaseInfo(
+        version="0.4.5", tag="v0.4.5",
+        assets=[app_up.Asset("Video2ArabicSubs-Setup-0.4.5.exe", "http://x/old.exe", 10)],
+    )
+    rel_new = app_up.ReleaseInfo(
+        version="9.9.9", tag="v9.9.9", notes="Release notes",
+        assets=[app_up.Asset("Video2ArabicSubs-Setup-9.9.9.exe", "http://x/new.exe", 1234)],
+    )
+    c = up_mod.UpdateController(current_version="0.4.5")
+
+    with mock.patch.object(up_mod, "fetch_latest_release", return_value=None):
+        st = c.check()
+    check("unreachable GitHub → error phase",
+          st["phase"] == "error" and "GitHub" in st["error"], str(st))
+
+    with mock.patch.object(up_mod, "fetch_latest_release", return_value=rel_old):
+        st = c.check()
+    check("same version → up_to_date",
+          st["phase"] == "up_to_date" and st["available"] is False
+          and st["version"] == "0.4.5", str(st))
+
+    with mock.patch.object(up_mod, "fetch_latest_release", return_value=rel_new):
+        st = c.check()
+    check("newer version → available",
+          st["phase"] == "available" and st["available"] is True
+          and st["version"] == "9.9.9"
+          and st["asset"] == "Video2ArabicSubs-Setup-9.9.9.exe", str(st))
+    check("notes forwarded to the UI", st["notes"] == "Release notes", str(st))
+
+    c.reset()
+    check("install rejected before a successful check",
+          _raises(c.start_install))
+
+    with mock.patch.object(up_mod, "fetch_latest_release", return_value=rel_new):
+        c.check()
+
+    def fake_install(asset, version):
+        check("installer receives the selected asset",
+              asset.name == "Video2ArabicSubs-Setup-9.9.9.exe"
+              and version == "9.9.9", f"{asset.name} {version}")
+        c._updater.events.put({"type": "update_progress", "percent": 42.0,
+                               "downloaded": 42, "total": 100})
+        return True
+
+    with mock.patch.object(c._updater, "download_and_install", side_effect=fake_install):
+        st = c.start_install()
+    check("start_install → downloading", st["phase"] == "downloading" and st["busy"], str(st))
+    st = c.status()
+    check("download percent polled by the UI",
+          st["phase"] == "downloading" and abs(st["percent"] - 42.0) < 1e-6, str(st))
+
+    c._updater.events.put({"type": "update_downloaded", "path": "x"})
+    c._updater.events.put({"type": "update_installing", "version": "9.9.9"})
+    c._updater.events.put({"type": "update_installed", "version": "9.9.9",
+                           "action": "exit", "plan": {}})
+    st = c.status()
+    check("installed state exposes restart action",
+          st["phase"] == "installed" and st["percent"] == 100.0
+          and st["action"] == "exit" and st["busy"] is False, str(st))
+
+    c2 = up_mod.UpdateController(current_version="0.4.5")
+    with mock.patch.object(up_mod, "fetch_latest_release", return_value=rel_new):
+        c2.check()
+
+    def failing_install(asset, version):
+        c2._updater.events.put({"type": "update_error", "error": "checksum mismatch"})
+        return True
+
+    with mock.patch.object(c2._updater, "download_and_install", side_effect=failing_install):
+        c2.start_install()
+    st = c2.status()
+    check("update error surfaced",
+          st["phase"] == "error" and "checksum" in st["error"], str(st))
+
+    try:
+        from web import main as web_main
+        paths = {getattr(r, "path", "") for r in web_main.app.routes}
+        check("update API routes registered",
+              {"/api/update/check", "/api/update/install",
+               "/api/update/status", "/api/update/quit"} <= paths, str(sorted(paths)))
+        html = (web_main.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        js = (web_main.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        check("header includes the update button", 'id="updateBtn"' in html)
+        check("UI polls the update API",
+              "/api/update/check" in js and "/api/update/status" in js
+              and "/api/update/install" in js)
+    except Exception as exc:  # noqa: BLE001
+        print(f"  (route check skipped: {exc})")
+
+
 def main() -> int:
     test_options()
     test_url_detection()
@@ -438,6 +537,7 @@ def main() -> int:
     test_pipeline_falls_back_to_whisper()
     test_pipeline_can_disable_youtube()
     test_web_health_shape()
+    test_update_controller()
     print(f"\n{'=' * 50}\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

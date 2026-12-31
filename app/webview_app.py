@@ -151,6 +151,18 @@ class DesktopApi:
         except Exception:  # noqa: BLE001
             return False
 
+    def quit_app(self) -> bool:
+        """Close the desktop window cleanly (used after installing an update).
+
+        The Windows installer helper waits for this process to exit before
+        replacing the files, so the JS API returns first and the window is
+        destroyed shortly after.
+        """
+        if self.window is None:
+            return False
+        threading.Timer(0.4, self.window.destroy).start()
+        return True
+
     def open_url(self, url: str) -> bool:
         """Open an external http(s) link in the user's default browser."""
         import webbrowser

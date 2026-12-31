@@ -64,6 +64,17 @@ const I18N = {
     'dl.saved': 'تم الحفظ في: {path}',
     'dl.saveFailed': 'تعذر حفظ الملف',
     'toast.youtube': 'تم استخدام الترجمة العربية الجاهزة من يوتيوب ✓',
+    'update.check': '🔄 تحديث',
+    'update.checkingShort': 'جارٍ التحقق…',
+    'update.buttonAvailable': '⬇ تحديث {version}',
+    'update.buttonProgress': '⬇ {percent}%',
+    'update.installingShort': 'جارٍ التثبيت…',
+    'update.installedShort': 'تم التحديث ✓',
+    'update.available': 'يتوفر إصدار جديد {version} — اضغط «تحديث» للتثبيت.',
+    'update.upToDate': 'لديك أحدث إصدار ({version}).',
+    'update.error': 'تعذر التحديث: {error}',
+    'update.confirm': 'تنزيل وتثبيت الإصدار {version} الآن؟ سيعيد التطبيق تشغيل نفسه تلقائياً.',
+    'update.installed': 'تم تثبيت التحديث — جارٍ إعادة التشغيل…',
     'editor.count': 'عدد الأسطر',
     'editor.add': '＋ سطر',
     'editor.save': '💾 حفظ التعديلات',
@@ -148,6 +159,17 @@ const I18N = {
     'dl.saved': 'Saved to: {path}',
     'dl.saveFailed': 'Could not save the file',
     'toast.youtube': 'Used existing Arabic captions from YouTube ✓',
+    'update.check': '🔄 Update',
+    'update.checkingShort': 'Checking…',
+    'update.buttonAvailable': '⬇ Update {version}',
+    'update.buttonProgress': '⬇ {percent}%',
+    'update.installingShort': 'Installing…',
+    'update.installedShort': 'Updated ✓',
+    'update.available': 'New version {version} is available — press “Update” to install.',
+    'update.upToDate': 'You have the latest version ({version}).',
+    'update.error': 'Could not update: {error}',
+    'update.confirm': 'Download and install version {version} now? The app will restart automatically.',
+    'update.installed': 'Update installed — restarting the app…',
     'editor.count': 'Cues',
     'editor.add': '＋ Add cue',
     'editor.save': '💾 Save edits',
@@ -230,6 +252,12 @@ const state = {
   editorLoaded: false,
   cueDirty: false,
   previewTimer: null,
+  update: {
+    phase: 'idle', current: '', version: '', available: false,
+    percent: 0, error: '', action: '',
+  },
+  updateChecking: false,
+  updateTimer: null,
 };
 
 /* ── tiny helpers ─────────────────────────────────────────────────── */
@@ -346,6 +374,7 @@ function applyI18n() {
   renderStepper();
   renderStageLabel();
   renderDownloadBar();
+  renderUpdateButton();
   updateStartHint();
 }
 
@@ -1193,6 +1222,140 @@ function bindEvents() {
   window.addEventListener('beforeunload', (e) => {
     if (state.cueDirty) { e.preventDefault(); e.returnValue = ''; }
   });
+
+  $('updateBtn').addEventListener('click', () => {
+    const phase = state.update.phase;
+    if (phase === 'available') installUpdate();
+    else if (!['checking', 'downloading', 'installing', 'installed'].includes(phase)) checkForUpdates(false);
+  });
+}
+
+/* ── in-app updater ───────────────────────────────────────────────── */
+function renderUpdateButton() {
+  const btn = $('updateBtn');
+  if (!btn) return;
+  const icon = $('updateIcon');
+  const label = $('updateText');
+  const u = state.update;
+  btn.classList.remove('update-ready', 'update-busy');
+  btn.disabled = false;
+  let title = '';
+  switch (u.phase) {
+    case 'checking':
+      btn.disabled = true;
+      icon.textContent = '⟳';
+      label.textContent = t('update.checkingShort');
+      break;
+    case 'available':
+      btn.classList.add('update-ready');
+      icon.textContent = '⬇';
+      label.textContent = t('update.buttonAvailable').replace('{version}', u.version || '');
+      title = t('update.available').replace('{version}', u.version || '');
+      break;
+    case 'downloading': {
+      btn.disabled = true;
+      btn.classList.add('update-busy');
+      icon.textContent = '⬇';
+      const pct = Math.round(Number(u.percent || 0));
+      label.textContent = t('update.buttonProgress').replace('{percent}', String(pct));
+      title = t('update.available').replace('{version}', u.version || '');
+      break;
+    }
+    case 'installing':
+      btn.disabled = true;
+      btn.classList.add('update-busy');
+      icon.textContent = '⚙';
+      label.textContent = t('update.installingShort');
+      break;
+    case 'installed':
+      btn.disabled = true;
+      btn.classList.add('update-ready');
+      icon.textContent = '✓';
+      label.textContent = t('update.installedShort');
+      break;
+    default:
+      icon.textContent = '⟳';
+      label.textContent = t('update.check');
+      if (u.phase === 'error' && u.error) title = t('update.error').replace('{error}', u.error);
+      break;
+  }
+  btn.title = title;
+}
+
+async function checkForUpdates(silent) {
+  if (state.updateChecking) return;
+  const phase = state.update.phase;
+  if (['downloading', 'installing', 'installed'].includes(phase)) return;
+  state.updateChecking = true;
+  state.update.phase = 'checking';
+  renderUpdateButton();
+  try {
+    const data = await fetchJSON('/api/update/check');
+    state.updateChecking = false;
+    state.update = { ...state.update, ...data };
+    renderUpdateButton();
+    if (data.phase === 'available' && !silent) {
+      toast(t('update.available').replace('{version}', data.version), 'success', 6000);
+    } else if (data.phase === 'up_to_date' && !silent) {
+      toast(t('update.upToDate').replace('{version}', data.version), 'info');
+    } else if (data.phase === 'error' && !silent) {
+      toast(t('update.error').replace('{error}', data.error || ''), 'error', 6500);
+    }
+  } catch (err) {
+    state.updateChecking = false;
+    state.update.phase = 'idle';
+    renderUpdateButton();
+    if (!silent) toast(t('update.error').replace('{error}', err.message), 'error', 6500);
+  }
+}
+
+async function installUpdate() {
+  const u = state.update;
+  if (u.phase !== 'available') return;
+  if (!window.confirm(t('update.confirm').replace('{version}', u.version || ''))) return;
+  state.update.phase = 'downloading';
+  state.update.percent = 0;
+  renderUpdateButton();
+  try {
+    const data = await fetchJSON('/api/update/install', { method: 'POST' });
+    state.update = { ...state.update, ...data };
+    renderUpdateButton();
+    pollUpdateStatus();
+  } catch (err) {
+    state.update.phase = 'available';
+    renderUpdateButton();
+    toast(t('update.error').replace('{error}', err.message), 'error', 6500);
+  }
+}
+
+async function pollUpdateStatus() {
+  clearTimeout(state.updateTimer);
+  try {
+    const data = await fetchJSON('/api/update/status');
+    state.update = { ...state.update, ...data };
+    renderUpdateButton();
+    if (data.phase === 'installed') {
+      toast(t('update.installed'), 'success', 9000);
+      const bridge = window.pywebview && window.pywebview.api;
+      setTimeout(async () => {
+        if (bridge && bridge.quit_app) {
+          try { await bridge.quit_app(); } catch (_) { /* closing anyway */ }
+        } else {
+          try { await fetch('/api/update/quit', { method: 'POST' }); } catch (_) { /* noop */ }
+        }
+      }, 1000);
+      return;
+    }
+    if (data.phase === 'error') {
+      toast(t('update.error').replace('{error}', data.error || ''), 'error', 7000);
+      return;
+    }
+    if (data.phase === 'downloading' || data.phase === 'installing') {
+      state.updateTimer = setTimeout(pollUpdateStatus, 500);
+    }
+  } catch (_) {
+    state.updateTimer = setTimeout(pollUpdateStatus, 1500);
+  }
 }
 
 /* ── init ─────────────────────────────────────────────────────────── */
@@ -1218,6 +1381,8 @@ async function init() {
   applyI18n();
   updateStartHint();
   await resumeJob();
+  // Silent update check shortly after startup (never blocks the UI).
+  setTimeout(() => { checkForUpdates(true); }, 1200);
 }
 
 document.addEventListener('DOMContentLoaded', init);

@@ -19,6 +19,10 @@ Endpoints
 * ``POST /api/cancel/{id}``     — cancel a running job
 * ``POST /api/job/{id}/retry``  — re-run a failed/cancelled job (resumes caches)
 * ``DELETE /api/job/{id}``      — cancel + delete job data immediately
+* ``GET  /api/update/check``    — check GitHub for a newer release
+* ``POST /api/update/install``  — download + install the available release
+* ``GET  /api/update/status``   — poll update progress / result
+* ``POST /api/update/quit``     — exit the process after a Windows update
 """
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ import asyncio
 import mimetypes
 import os
 import queue
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -46,6 +51,7 @@ from core.youtube import youtube_support
 from web import jobs as jobs_module
 from web.jobs import dumps, manager, url_support
 from web.schemas import SubtitleUpdate
+from web.updates import update_controller
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -412,6 +418,42 @@ def delete_job(job_id: str) -> dict:
     if not manager.delete(job_id):
         raise HTTPException(status_code=404, detail="Unknown job id")
     return {"ok": True, "job_id": job_id}
+
+
+# ── in-app updater ────────────────────────────────────────────────────────
+@app.get("/api/update/check")
+def update_check() -> dict:
+    """Check GitHub Releases for a newer version (blocking, short timeout)."""
+    return update_controller.check()
+
+
+@app.post("/api/update/install")
+def update_install() -> dict:
+    """Start downloading and silently installing the available update."""
+    try:
+        return update_controller.start_install()
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/update/status")
+def update_status() -> dict:
+    """Progress/result of the current update (polled by the UI)."""
+    return update_controller.status()
+
+
+@app.post("/api/update/quit")
+def update_quit() -> dict:
+    """Exit the process once an update is installed (browser / ``--web`` mode).
+
+    The installer helper waits for this process to exit before replacing the
+    files. The desktop WebView window instead quits cleanly via its JS bridge.
+    """
+    state = update_controller.status()
+    if state.get("phase") != "installed":
+        raise HTTPException(status_code=409, detail="No installed update to restart into")
+    threading.Timer(0.6, lambda: os._exit(0)).start()
+    return {"ok": True}
 
 
 # ── subtitles ─────────────────────────────────────────────────────────────

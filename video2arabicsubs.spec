@@ -67,6 +67,7 @@ a = Analysis(
         "web.main",
         "web.jobs",
         "web.schemas",
+        "web.updates",
         "fastapi",
         "starlette",
         "uvicorn",
