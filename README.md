@@ -8,7 +8,7 @@ app_port: 76
 pinned: false
 ---
 
-# 🎬 Video2ArabicSubs v0.4.4
+# 🎬 Video2ArabicSubs v0.4.5
 
 <p align="center">
   <img src="img/first-logo-design.png" width="520" alt="Video2ArabicSubs logo"/>
@@ -37,6 +37,14 @@ pinned: false
 </p>
 
 ---
+
+## ✅ ما الجديد في 0.4.5
+
+- 🖥️ **واجهة سطح مكتب جديدة كلياً** — التطبيق المكتبي صار يعرض واجهة الويب العصرية داخل نافذة أصلية عبر WebView2 (`pywebview`): بدون وميض أو تجمّد، نفس التصميم المرتّب في المتصفح، وتعمل **أوفلاين بالكامل** (Tailwind مُضمَّن محلياً). لو WebView2 غير متوفر يعود تلقائياً لواجهة Tk الكلاسيكية، ويمكن فرضها بـ `--tk`.
+- ⚡ **تسريع Whisper بكرت الشاشة** — يختار تلقائياً CUDA عند توفره (مع fp16) وإلا يعمل على CPU، ولو فشل GPU (مثل نفاد الذاكرة) يعيد المحاولة على CPU تلقائياً. فيه اختيار للجهاز في الواجهة: تلقائي / GPU / CPU، وشارة توضّح الجهاز الحالي.
+- 📺 **استخدام الترجمة العربية الجاهزة من يوتيوب إن وُجدت** — لو كان الفيديو من يوتيوب (رابط مُدخل، أو ملف محلي يحمل رابط يوتيوب في بياناته الوصفية) وله ترجمة عربية يدوية أو تلقائية، تُجلب وتُستخدم مباشرة بدون تشغيل Whisper أو الترجمة. ولو مفيش، يكمل النموذج عادي. الميزة قابلة للإيقاف من الواجهة.
+- 💾 **تحسينات سطح المكتب والويب** — نافذة حفظ أصلية لتنزيل SRT/VTT/الفيديو المُحروق في التطبيق المكتبي، زر «استعراض…» لاختيار مجلد الحفظ، وزر «فتح مجلد الحفظ».
+- ✅ اختبارات جديدة `tests/youtube_gpu_test.py` (57 فحصاً: اكتشاف يوتيوب، تحليل الترجمة، اختيار GPU/CPU، مسار خط الإنتاج مع/بدون ترجمة يوتيوب).
 
 ## ✅ ما الجديد في 0.4.4
 
@@ -82,9 +90,9 @@ pinned: false
 | المنصة | الحزمة | الأمر |
 |--------|--------|-------|
 | 🐧 Debian / Ubuntu (**apt**) | المستودع الرسمي | `sudo apt install v2as` ← التفاصيل أدناه |
-| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.4_amd64.deb` | `sudo apt install ./v2as_0.4.4_amd64.deb` |
-| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.4-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.4-linux-x86_64.run` |
-| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.4.exe` | شغّل المُثبِّت |
+| 🐧 Debian / Ubuntu (يدوي) | `v2as_0.4.5_amd64.deb` | `sudo apt install ./v2as_0.4.5_amd64.deb` |
+| 🐧 لينكس (محمول، بدون صلاحيات) | `v2as-0.4.5-linux-x86_64.run` | `chmod +x *.run && ./v2as-0.4.5-linux-x86_64.run` |
+| 🪟 ويندوز | `Video2ArabicSubs-Setup-0.4.5.exe` | شغّل المُثبِّت |
 
 > كل الحزم متاحة في [**GitHub Releases**](https://github.com/RaGAEIDOS/video2arabicsubs/releases) — تُبنى تلقائياً عند كل وسم إصدار عبر GitHub Actions.
 
@@ -242,7 +250,8 @@ docker run -p 8000:76 -v v2a-data:/data video2arabicsubs
 
 ```bash
 python tests/features_test.py   # المزايا (الائتمان، الترتيب الطبيعي، الدفعات، المُحدِّث، إصلاح Stanza…) — 74 فحصاً
-python tests/smoke_test.py      # اختبار شامل E2E (محاكاة كامل لخط الإنتاج + الويب + سطح المكتب)
+python tests/youtube_gpu_test.py # يوتيوب + GPU/CPU + تكامل الويب — 57 فحصاً
+python tests/smoke_test.py      # اختبار شامل E2E (محاكاة كامل خط الإنتاج + الويب + سطح المكتب)
 python tests/demo_server.py     # خادم تجريبي بنتائج وهمية → http://127.0.0.1:8477
 python tests/screenshot.py      # توليد لقطات الواجهة للتوثيق (يحتاج DISPLAY)
 ```
@@ -254,14 +263,14 @@ python tests/screenshot.py      # توليد لقطات الواجهة للتو�
 ## 🛠️ بناء الحزم
 
 ```bash
-./scripts/build-deb.sh          # → dist/v2as_0.4.4_amd64.deb         (خفيفة ~1.1MB)
-./scripts/build-run.sh          # → dist/v2as-0.4.4-linux-x86_64.run   (محمول، بدون صلاحيات)
+./scripts/build-deb.sh          # → dist/v2as_0.4.5_amd64.deb         (خفيفة ~1.1MB)
+./scripts/build-run.sh          # → dist/v2as-0.4.5-linux-x86_64.run   (محمول، بدون صلاحيات)
 ./scripts/build-apt-repo.sh     # → build/apt-repo/   (pool + dists جاهزة لنشر gh-pages)
 
 # ويندوز:
 pip install -r requirements-build.txt
 pyinstaller --clean video2arabicsubs.spec     # → dist/Video2ArabicSubs/
-makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.4.exe
+makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-0.4.5.exe
 # أو build.bat الذي يفعل الثلاثة معاً
 ```
 
@@ -282,8 +291,10 @@ makensis installer.nsi                        # → dist/Video2ArabicSubs-Setup-
 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | تضمين FFmpeg تلقائياً |
 | [arabic-reshaper](https://github.com/mpcabat/python-arabic-reshaper) + [python-bidi](https://github.com/python-bidi/python-bidi) | تشكيل الحروف العربية وترتيبها البصري في واجهة لينكس (Tk 8.6 بلا HarfBuzz) |
 | [FastAPI](https://fastapi.tiangolo.com/) + [uvicorn](https://www.uvicorn.org/) | خادم الويب + SSE |
-| [Tailwind CSS](https://tailwindcss.com/) | تنسيق الويب (CDN، بدون خطوة بناء) |
-| Tkinter (`app/widgets.py`, `app/theme.py`) | واجهة سطح مكتب عصرية بأنيميشن خاص |
+| [Tailwind CSS](https://tailwindcss.com/) | تنسيق الويب (مُضمَّن محلياً — يعمل بدون إنترنت) |
+| [pywebview](https://pywebview.flowrl.com/) (WebView2) | نافذة سطح المكتب العصرية التي تعرض واجهة الويب |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) + [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api) | تنزيل الفيديو من الروابط + جلب الترجمة العربية الجاهزة من يوتيوب |
+| Tkinter (`app/widgets.py`, `app/theme.py`) | واجهة سطح المكتب الكلاسيكية (احتياطية / `--tk`) |
 | [pystray](https://github.com/moses-palmer/pystray) + [Pillow](https://python-pillow.org/) | علبة النظام والأيقونات |
 | [PyInstaller](https://pyinstaller.readthedocs.io/) + NSIS + `dpkg-deb` | بناء `.exe` و `.deb` و `.run` |
 
@@ -305,12 +316,14 @@ video2arabicsubs/
 │   ├── models.py                 #    Cue / JobOptions / Stage / الأحداث
 │   ├── batch.py                  #    مسح مجلد + ترتيب طبيعي + تنفيذ متسلسل
 │   ├── credit.py                 #    سطر الترويج كآخر سطر ظاهر
-│   ├── audio.py · transcribe.py  #    استخراج الصوت + Whisper
+│   ├── audio.py · transcribe.py  #    استخراج الصوت + Whisper (GPU تلقائي / CPU)
+│   ├── youtube.py                #    اكتشاف رابط يوتيوب + جلب الترجمة العربية الجاهزة
 │   ├── translate.py              #    argos (محلي) / google / none + سقوط تلقائي
 │   ├── subtitles.py              #    SRT + WebVTT (UTF-8 / BOM)
 │   └── pipeline.py               #    خط الإنتاج + الحفظ بجانب الفيديو + الحرق
-├── app/                          # 🖥️ سطح المكتب (Tkinter)
-│   ├── gui.py                    #    الواجهة العصرية ثنائية اللغة
+├── app/                          # 🖥️ سطح المكتب (نافذة WebView2 + Tk احتياطي)
+│   ├── webview_app.py            #    النافذة الحديثة: FastAPI محلي + pywebview + جسر الحفظ
+│   ├── gui.py                    #    الواجهة الكلاسيكية ثنائية اللغة (--tk)
 │   ├── widgets.py                #    بطاقات/أزرار/مفاتيح/شريط تقدّم متحرّك
 │   ├── theme.py · i18n.py        #    الهوية البصرية + جدول الترجمات
 │   ├── updater.py                #    فحص/تنزيل/تثبيت التحديثات تلقائياً

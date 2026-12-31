@@ -150,6 +150,8 @@ class JobOptions:
     add_credit: bool = True            # append «تم الترجمة بواسطة …» cue at the end
     save_next_to_video: bool = True    # write subtitles next to the video file
     target_language: str = "ar"
+    device: str = "auto"               # "auto" (GPU if available) | "cuda" | "cpu"
+    prefer_youtube_subs: bool = True   # use existing Arabic YouTube captions first
 
     def __post_init__(self) -> None:
         if self.model_size not in MODEL_SIZES:
@@ -158,6 +160,13 @@ class JobOptions:
             raise ValueError(f"Invalid engine: {self.engine!r}")
         if self.output_format not in OUTPUT_FORMATS:
             raise ValueError(f"Invalid output_format: {self.output_format!r}")
+        dev = (self.device or "auto").strip().lower()
+        if dev in ("gpu", "cuda"):
+            dev = "cuda"
+        if dev not in ("auto", "cuda", "cpu"):
+            raise ValueError(f"Invalid device: {self.device!r}")
+        self.device = dev
+        self.prefer_youtube_subs = bool(self.prefer_youtube_subs)
         lang = (self.source_language or "auto").strip().lower()
         if lang != "auto" and not _LANG_CODE_RE.match(lang):
             raise ValueError(f"Invalid source_language: {self.source_language!r}")
@@ -183,4 +192,6 @@ class JobOptions:
             "add_credit": self.add_credit,
             "save_next_to_video": self.save_next_to_video,
             "target_language": self.target_language,
+            "device": self.device,
+            "prefer_youtube_subs": self.prefer_youtube_subs,
         }

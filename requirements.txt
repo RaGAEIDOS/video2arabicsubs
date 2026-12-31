@@ -10,9 +10,12 @@ pysrt
 #    package once, then works fully offline) ──
 argostranslate
 
-# ── Desktop (Tkinter) app ──
+# ── Desktop app ──
+# pywebview renders the modern web UI inside a native window (WebView2 on
+# Windows). On Linux without WebKitGTK the launcher falls back gracefully.
 pystray>=0.19.0
 Pillow>=9.2.0
+pywebview>=5.0
 
 # Arabic display shaping (Linux Tk 8.6 has no HarfBuzz — letters would paint
 # disconnected; we pre-shape at the display boundary via app/reshape.py.
@@ -26,5 +29,8 @@ fastapi>=0.110
 uvicorn[standard]>=0.27
 python-multipart>=0.0.9
 
-# Optional — enables video URL ingestion (POST /api/url):
-# yt-dlp
+# ── YouTube support ──
+# yt-dlp downloads videos from URLs; youtube-transcript-api fetches existing
+# Arabic subtitles/captions directly (when the video has them).
+yt-dlp
+youtube-transcript-api

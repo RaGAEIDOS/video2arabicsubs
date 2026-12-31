@@ -208,6 +208,9 @@ select.input { appearance: auto; width: 100%; }
   padding: .1rem .5rem;
 }
 .badge-amber { background: rgba(245, 158, 11, .14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, .35); }
+.badge-accent { background: rgba(99, 102, 241, .16); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, .4); }
+.badge-teal { background: rgba(45, 212, 191, .14); color: #5eead4; border: 1px solid rgba(45, 212, 191, .4); }
+button.dl-pill { font-family: inherit; cursor: pointer; }
 
 /* ── Stepper ──────────────────────────────────────────────────────── */
 .stepper {

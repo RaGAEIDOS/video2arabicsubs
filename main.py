@@ -1,6 +1,7 @@
 """Video2ArabicSubs entry point.
 
-    python main.py                 # desktop UI (Tkinter)
+    python main.py                 # desktop UI (modern WebView2 window)
+    python main.py --tk            # classic Tkinter UI (fallback)
     python main.py --lang en       # force a UI language (ar | en)
     python main.py --web           # web app (FastAPI) on 127.0.0.1:7676
     python main.py --web --port 80 --host 0.0.0.0
@@ -53,6 +54,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=7676, help="web port")
     parser.add_argument("--lang", choices=("ar", "en"), default=None,
                         help="interface language (default: ar)")
+    parser.add_argument("--tk", action="store_true",
+                        help="use the classic Tkinter desktop UI instead of the "
+                             "modern webview window")
     parser.add_argument("--version", action="store_true", help="print version and exit")
     return parser
 
@@ -65,12 +69,18 @@ def run_web(host: str, port: int) -> int:
              "   pip install -r requirements.txt\n"
              "   (or on Debian: the first run of `v2as` installs them automatically)")
         return 1
+    try:
+        from app.webview_app import _ensure_writable_data_dir
+
+        _ensure_writable_data_dir()
+    except Exception:  # noqa: BLE001 — best effort when frozen
+        pass
     print(f"🌐 Video2ArabicSubs web app → http://{host}:{port}")
     uvicorn.run("web.main:app", host=host, port=port, log_level="info")
     return 0
 
 
-def run_desktop(lang: str | None) -> int:
+def _run_tk_desktop(lang: str | None) -> int:
     try:
         from app.gui import App
     except ImportError as exc:
@@ -84,6 +94,27 @@ def run_desktop(lang: str | None) -> int:
     return 0
 
 
+def run_desktop(lang: str | None, tk: bool = False) -> int:
+    """Prefer the modern pywebview window; fall back to Tkinter.
+
+    The webview shell hosts the same FastAPI UI as ``--web`` inside a native
+    window (WebView2 on Windows). It keeps every desktop feature while
+    looking and behaving like the web app. ``--tk`` forces the classic UI.
+    """
+    if not tk:
+        try:
+            from app.webview_app import run_webview_app
+        except Exception:  # noqa: BLE001 — pywebview not installed
+            run_webview_app = None
+        if run_webview_app is not None:
+            try:
+                return run_webview_app(lang)
+            except Exception as exc:  # noqa: BLE001 — graceful Tk fallback
+                print(f"⚠ Could not start the modern desktop window ({exc}); "
+                      "falling back to the classic UI.")
+    return _run_tk_desktop(lang)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.version:
@@ -92,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.web:
         return run_web(args.host, args.port)
-    return run_desktop(args.lang)
+    return run_desktop(args.lang, tk=args.tk)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,8 @@ from PyInstaller.utils.hooks import collect_data_files
 datas = [
     ("img", "img"),
     ("requirements.txt", "."),
+    # Static assets of the modern web UI hosted in the desktop window
+    ("web/static", "web/static"),
     *collect_data_files("whisper"),
 ]
 
@@ -44,6 +46,7 @@ a = Analysis(
         # application (modular, one macro per file)
         "app",
         "app.gui",
+        "app.webview_app",
         "app.processor",
         "app.updater",
         "app.widgets",
@@ -58,20 +61,52 @@ a = Analysis(
         "core.audio",
         "core.transcribe",
         "core.translate",
+        "core.youtube",
+        # modern desktop window: FastAPI backend + pywebview shell + YouTube
+        "web",
+        "web.main",
+        "web.jobs",
+        "web.schemas",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "uvicorn.logging",
+        "uvicorn.loops",
+        "uvicorn.loops.auto",
+        "uvicorn.protocols",
+        "uvicorn.protocols.http",
+        "uvicorn.protocols.http.auto",
+        "uvicorn.protocols.http.h11_impl",
+        "uvicorn.protocols.websockets",
+        "uvicorn.protocols.websockets.auto",
+        "uvicorn.lifespan",
+        "uvicorn.lifespan.on",
+        "anyio",
+        "multipart",
+        "python_multipart",
+        "webview",
+        "webview.platforms.winforms",
+        "webview.platforms.edgechromium",
+        "clr",
+        "pythonnet",
+        "clr_loader",
+        "yt_dlp",
+        "youtube_transcript_api",
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        # web UI is not part of the desktop executable (v2as --web tells the
-        # user to use the source/apt install instead)
-        "uvicorn",
-        "fastapi",
-        "starlette",
-        "web",
-        "multipart",
         # build tooling
         "pytest",
+        # the desktop window is WebView2 (Windows) / Tk fallback; pywebview's
+        # optional Qt bindings must never be bundled even if installed on the
+        # build machine (they would bloat the installer by ~100 MB)
+        "PyQt5",
+        "PyQt6",
+        "PySide2",
+        "PySide6",
+        "qtpy",
     ],
     noarchive=False,
 )

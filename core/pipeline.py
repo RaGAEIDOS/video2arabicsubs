@@ -24,6 +24,7 @@ from core import credit as credit_mod
 from core import subtitles
 from core import transcribe as transcribe_mod
 from core import translate as translate_mod
+from core import youtube as youtube_mod
 from core.models import (
     Cue,
     JobOptions,
@@ -59,6 +60,7 @@ class PipelineResult:
     duration: Optional[float]
     files: Dict[str, str] = field(default_factory=dict)  # "srt"/"vtt"/"video" → path
     warnings: List[str] = field(default_factory=list)
+    captions_source: str = "whisper"   # "youtube" (existing Arabic captions) | "whisper"
 
 
 class _Emitter:
@@ -414,6 +416,7 @@ def run_pipeline(
     progress_offset: float = 0.0,
     progress_scale: float = 100.0,
     cache_dir: Optional[str] = None,
+    source_url: Optional[str] = None,
 ) -> PipelineResult:
     """Run the full video → Arabic subtitles pipeline.
 
@@ -446,11 +449,47 @@ def run_pipeline(
     files: Dict[str, str] = {}
     wav_path: Optional[str] = None
     cached = _load_transcript_cache(cache_dir)
+    yt_info = None
 
     try:
-        # ── Stages 1+2: extract audio + transcribe ─────────────────────
+        # ── Optional shortcut: reuse existing Arabic subtitles on YouTube ──
         _check_cancel(cancel_event)
-        if cached is not None:
+        yt_info = None
+        if cached is None and options.prefer_youtube_subs:
+            yt_url = source_url or youtube_mod.youtube_url_from_media(media_path)
+            if yt_url:
+                emitter.start(
+                    Stage.EXTRACTING,
+                    "Checking YouTube for existing Arabic subtitles…",
+                )
+                try:
+                    yt_info = youtube_mod.fetch_arabic_subtitles(yt_url)
+                except Exception:  # noqa: BLE001 — lookup must never break the job
+                    yt_info = None
+                if yt_info:
+                    emitter.finish(
+                        "Found Arabic subtitles on YouTube — skipping audio extraction"
+                    )
+
+        # ── Stages 1+2: extract audio + transcribe (or reuse captions) ──
+        if yt_info is not None:
+            segments = yt_info["segments"]
+            language = "ar"
+            duration = audio_mod.probe_duration(media_path)
+            kind = yt_info.get("kind") or "auto"
+            kind_label = "manually uploaded" if kind == "manual" else "auto-generated"
+            emitter.start(Stage.TRANSCRIBING, "Using existing YouTube Arabic subtitles…")
+            emitter.update(1.0)
+            emitter.finish(
+                f"Using {kind_label} Arabic subtitles from YouTube "
+                f"({len(segments)} segment(s))"
+            )
+            _save_transcript_cache(cache_dir, language, duration, segments)
+            emitter.start(Stage.TRANSLATING, "Already Arabic — skipping translation")
+            emitter.update(1.0)
+            emitter.finish("Skipped — YouTube subtitles are already Arabic")
+            translated = [str(seg.get("text", "")) for seg in segments]
+        elif cached is not None:
             emitter.start(Stage.EXTRACTING, "Extracting audio track…")
             duration = cached.get("duration")
             emitter.finish("Skipped — cached transcript found")
@@ -459,6 +498,7 @@ def run_pipeline(
             language = cached.get("language") or options.source_language or "auto"
             emitter.update(1.0)
             emitter.finish(f"Reused cached transcript ({len(segments)} segment(s))")
+            translated = None
         else:
             emitter.start(Stage.EXTRACTING, "Extracting audio track…")
             try:
@@ -479,6 +519,8 @@ def run_pipeline(
                     language=options.source_language,
                     on_progress=lambda f: emitter.update(f),
                     cancel_event=cancel_event,
+                    device=options.device,
+                    on_note=emitter.note,
                 )
             except PipelineCancelled:
                 raise
@@ -486,55 +528,59 @@ def run_pipeline(
                 raise StageError(Stage.TRANSCRIBING, str(exc), exc) from exc
             segments = result["segments"]
             language = result.get("language") or options.source_language or "auto"
-            emitter.finish(f"Transcribed {len(segments)} segment(s)")
+            used_device = result.get("device")
+            dev_note = f" on {str(used_device).upper()}" if used_device else ""
+            emitter.finish(f"Transcribed {len(segments)} segment(s){dev_note}")
             _save_transcript_cache(cache_dir, language, duration, segments)
+            translated = None
 
         # ── Stage 3: translate ─────────────────────────────────────────
         _check_cancel(cancel_event)
-        texts = [str(seg.get("text", "")).strip() for seg in segments]
-        passthrough = options.engine in ("none", "skip", "off") or (
-            language or ""
-        ).lower() == options.target_language
-        known: Dict[str, str] = (
-            {} if passthrough else _load_translation_cache(cache_dir, options, language)
-        )
-        persist: Dict[str, str] = dict(known)
-        if known:
-            emitter.start(
-                Stage.TRANSLATING,
-                f"Translating to Arabic… resuming with {len(known)} cached segment(s)",
+        if translated is None:
+            texts = [str(seg.get("text", "")).strip() for seg in segments]
+            passthrough = options.engine in ("none", "skip", "off") or (
+                language or ""
+            ).lower() == options.target_language
+            known: Dict[str, str] = (
+                {} if passthrough else _load_translation_cache(cache_dir, options, language)
             )
-        else:
-            emitter.start(Stage.TRANSLATING, "Translating to Arabic…")
+            persist: Dict[str, str] = dict(known)
+            if known:
+                emitter.start(
+                    Stage.TRANSLATING,
+                    f"Translating to Arabic… resuming with {len(known)} cached segment(s)",
+                )
+            else:
+                emitter.start(Stage.TRANSLATING, "Translating to Arabic…")
 
-        def _on_batch(chunk, values) -> None:
-            for src, dst in zip(chunk, values):
-                persist[str(src)] = str(dst)
-            _save_translation_cache(cache_dir, options, language, persist)
-
-        try:
-            translated = translate_mod.translate_batch(
-                texts,
-                source=language,
-                target=options.target_language,
-                engine=options.engine,
-                on_progress=lambda f: emitter.update(f),
-                cancel_event=cancel_event,
-                known=known,
-                on_batch=_on_batch,
-                on_note=emitter.note,
-            )
-        except PipelineCancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            raise StageError(Stage.TRANSLATING, str(exc), exc) from exc
-        if not passthrough:
-            for src, dst in zip(texts, translated):
-                if src and dst:
+            def _on_batch(chunk, values) -> None:
+                for src, dst in zip(chunk, values):
                     persist[str(src)] = str(dst)
-            if persist:
                 _save_translation_cache(cache_dir, options, language, persist)
-        emitter.finish("Translation complete")
+
+            try:
+                translated = translate_mod.translate_batch(
+                    texts,
+                    source=language,
+                    target=options.target_language,
+                    engine=options.engine,
+                    on_progress=lambda f: emitter.update(f),
+                    cancel_event=cancel_event,
+                    known=known,
+                    on_batch=_on_batch,
+                    on_note=emitter.note,
+                )
+            except PipelineCancelled:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                raise StageError(Stage.TRANSLATING, str(exc), exc) from exc
+            if not passthrough:
+                for src, dst in zip(texts, translated):
+                    if src and dst:
+                        persist[str(src)] = str(dst)
+                if persist:
+                    _save_translation_cache(cache_dir, options, language, persist)
+            emitter.finish("Translation complete")
 
         # ── Stage 4: generate subtitle files ──────────────────────────
         _check_cancel(cancel_event)
@@ -588,6 +634,7 @@ def run_pipeline(
         duration=duration,
         files=files,
         warnings=warnings,
+        captions_source="youtube" if yt_info is not None else "whisper",
     )
 
 

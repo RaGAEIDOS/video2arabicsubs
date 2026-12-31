@@ -6,16 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Video2ArabicSubs — ترجمة عربية</title>
   <link rel="icon" href="/img/first-logo-design.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Vendored locally so the desktop app looks identical fully offline. -->
+  <script src="/static/tailwind.js"></script>
   <script>
     tailwind.config = {
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Cairo', 'Noto Sans Arabic', 'system-ui', 'sans-serif'],
+            sans: ['Segoe UI', 'Tahoma', 'Noto Sans Arabic', 'Cairo', 'system-ui', 'sans-serif'],
             mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
           },
         },
@@ -34,6 +32,9 @@
         <h1 class="truncate text-lg font-extrabold leading-tight text-white">Video2ArabicSubs</h1>
         <p class="truncate text-xs text-slate-400" data-i18n="tagline">حوّل أي فيديو إلى ترجمة عربية بسهولة</p>
       </div>
+      <span id="deviceBadge"
+        class="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-bold text-slate-300"
+        title=""></span>
       <a href="https://github.com/RaGAEIDOS/video2arabicsubs" target="_blank" rel="noopener"
         class="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">
         <span>GitHub</span>
@@ -107,6 +108,16 @@
             </label>
 
             <label class="field">
+              <span class="field-label" data-i18n="opt.device">جهاز التشغيل</span>
+              <select id="optDevice" class="input">
+                <option value="auto" data-i18n="opt.deviceAuto">تلقائي (GPU إن توفر)</option>
+                <option value="cuda" data-i18n="opt.deviceGpu">GPU (CUDA)</option>
+                <option value="cpu" data-i18n="opt.deviceCpu">CPU فقط</option>
+              </select>
+              <span class="field-hint" id="deviceHint"></span>
+            </label>
+
+            <label class="field">
               <span class="field-label" data-i18n="opt.engine">لغة الترجمة</span>
               <select id="optEngine" class="input">
                 <option value="argos" data-i18n="opt.engineLocal">العربية (بدون إنترنت — محلي)</option>
@@ -126,13 +137,25 @@
 
             <label class="field sm:col-span-2">
               <span class="field-label" data-i18n="opt.outDir">📁 مجلد حفظ الناتج (اختياري)</span>
-              <input id="optOutDir" dir="ltr" class="input text-sm" placeholder="/home/meuor/Videos/subtitles"
-                data-i18n-ph="opt.outDirPh" />
-              <span class="field-hint" data-i18n="opt.outDirHint">تُنسخ ملفات الترجمة (والفيديو المُحروق) إلى هذا المجلد على الخادم فور انتهاء المعالجة.</span>
+              <span class="flex gap-2">
+                <input id="optOutDir" dir="ltr" class="input grow text-sm" placeholder="C:\Users\me\Videos\subtitles"
+                  data-i18n-ph="opt.outDirPh" />
+                <button type="button" id="browseOutDir" class="btn btn-ghost hidden" data-i18n="opt.browse">استعراض…</button>
+              </span>
+              <span class="field-hint" data-i18n="opt.outDirHint">تُنسخ ملفات الترجمة (والفيديو المُحروق) إلى هذا المجلد فور انتهاء المعالجة.</span>
             </label>
           </div>
 
           <div class="mt-4 space-y-2.5">
+            <label class="check-row" id="youtubeRow">
+              <input type="checkbox" id="optYoutube" class="check" checked />
+              <span data-i18n="opt.youtube">استخدام الترجمة العربية الموجودة على يوتيوب إن وُجدت</span>
+              <span class="badge badge-teal" data-i18n="opt.youtubeBadge">YouTube</span>
+            </label>
+            <p class="ps-6 text-[11px] text-slate-500" data-i18n="opt.youtubeHint">
+              إن كان الفيديو من يوتيوب (أو ملفاً يحمل رابط يوتيوب في بياناته) وله ترجمة عربية جاهزة فستُستخدم مباشرة دون Whisper أو ترجمة. وإلا يعمل النموذج تلقائياً.
+            </p>
+
             <label class="check-row" id="creditRow">
               <input type="checkbox" id="optCredit" class="check" checked />
               <span data-i18n="opt.credit">إضافة سطر الترويج في نهاية الترجمة</span>

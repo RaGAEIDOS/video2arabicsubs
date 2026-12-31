@@ -20,10 +20,100 @@ from typing import Callable, Optional
 
 from core.models import PipelineCancelled
 
-_model = None
-_model_name: Optional[str] = None
-_model_lock = threading.Lock()      # protects the cached model
+_models: dict = {}                  # (model_size, device) → loaded Whisper model
+_model_lock = threading.Lock()      # protects the cached models
 _infer_lock = threading.RLock()     # serializes inference + progress hook install
+
+
+# ── Device selection (GPU when available, otherwise CPU) ──────────────────
+def _torch():
+    """Return the ``torch`` module, or ``None`` when it is unavailable."""
+    try:
+        import torch  # noqa: WPS433 — lazy on purpose
+        return torch
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def resolve_device(preference: str = "auto") -> str:
+    """Pick the compute device: ``"cuda"`` when usable, otherwise ``"cpu"``.
+
+    ``preference`` may be ``"auto"`` (GPU if present, else CPU), ``"cuda"``
+    (use GPU if available, fall back to CPU when it is not) or ``"cpu"``
+    (force CPU). A CUDA request without a CUDA-enabled torch never crashes —
+    it simply returns ``"cpu"``.
+    """
+    pref = (preference or "auto").strip().lower()
+    if pref in ("gpu", "cuda"):
+        pref = "cuda"
+    elif pref not in ("auto", "cpu"):
+        pref = "auto"
+    if pref == "cpu":
+        return "cpu"
+    torch = _torch()
+    if torch is None:
+        return "cpu"
+    try:
+        if torch.cuda.is_available():
+            return "cuda"
+    except Exception:  # noqa: BLE001 — a broken driver must not kill the app
+        pass
+    return "cpu"
+
+
+_device_info_cache: dict = {}
+
+
+def device_info(preference: str = "auto") -> dict:
+    """Human/API friendly description of the compute device (for /api/health).
+
+    The result is cached per preference: importing ``torch`` is slow, and the
+    UI calls ``/api/health`` on every page load / language toggle.
+    """
+    key = (preference or "auto").strip().lower()
+    cached = _device_info_cache.get(key)
+    if cached is not None:
+        return dict(cached)
+    info = _probe_device_info(preference)
+    _device_info_cache[key] = dict(info)
+    return info
+
+
+def _probe_device_info(preference: str = "auto") -> dict:
+    torch = _torch()
+    cuda = False
+    gpu_name = ""
+    torch_version = ""
+    cuda_version = ""
+    if torch is not None:
+        try:
+            torch_version = str(torch.__version__)
+            cuda_version = str(torch.version.cuda or "")
+            cuda = bool(torch.cuda.is_available())
+            if cuda:
+                gpu_name = str(torch.cuda.get_device_name(0))
+        except Exception:  # noqa: BLE001
+            cuda = False
+    device = resolve_device(preference)
+    if device == "cuda":
+        reason = f"Using GPU: {gpu_name or 'CUDA device'}"
+    elif cuda:
+        reason = "GPU available (selected CPU)"
+    elif torch is None:
+        reason = "PyTorch is not installed"
+    elif not cuda_version:
+        reason = "CPU-only PyTorch build — GPU acceleration is not available"
+    else:
+        reason = "No CUDA GPU detected — using CPU"
+    return {
+        "preference": preference or "auto",
+        "device": device,
+        "cuda_available": cuda,
+        "gpu_name": gpu_name,
+        "torch_version": torch_version,
+        "cuda_version": cuda_version,
+        "reason": reason,
+    }
 
 
 # ── ffmpeg on PATH (Windows convenience, from the original module) ────────
@@ -45,15 +135,36 @@ def ensure_ffmpeg_on_path() -> None:
 ensure_ffmpeg_on_path()
 
 
-def load_model(model_size: str = "small"):
-    """Load (and cache) a Whisper model. Thread-safe."""
-    global _model, _model_name
+def load_model(model_size: str = "small", device: Optional[str] = None):
+    """Load (and cache) a Whisper model on the best available device.
+
+    Thread-safe. ``device`` defaults to ``"auto"`` (GPU if CUDA is usable,
+    otherwise CPU). Models are cached per ``(model_size, device)`` pair.
+    """
+    target = resolve_device(device or "auto")
+    key = (model_size, target)
     with _model_lock:
-        if _model is None or _model_name != model_size:
-            whisper = importlib.import_module("whisper")
-            _model = whisper.load_model(model_size)
-            _model_name = model_size
-        return _model
+        cached = _models.get(key)
+        if cached is not None:
+            return cached
+        whisper = importlib.import_module("whisper")
+        if target == "cpu":
+            torch = _torch()
+            if torch is not None:
+                try:
+                    # Whisper is CPU-bound; let PyTorch use every core.
+                    torch.set_num_threads(max(1, os.cpu_count() or 4))
+                except Exception:  # noqa: BLE001
+                    pass
+        model = whisper.load_model(model_size, device=target)
+        _models[key] = model
+        return model
+
+
+def clear_model_cache() -> None:
+    """Drop cached models (used after a CUDA OOM fallback / tests)."""
+    with _model_lock:
+        _models.clear()
 
 
 # ── Progress hook ─────────────────────────────────────────────────────────
@@ -145,26 +256,63 @@ def transcribe(
     language: Optional[str] = "en",
     on_progress: Optional[Callable[[float], None]] = None,
     cancel_event=None,
+    device: str = "auto",
+    on_note: Optional[Callable[[str], None]] = None,
 ) -> dict:
-    """Transcribe a WAV file.
+    """Transcribe a WAV file (GPU when available, otherwise CPU).
 
-    Returns ``{"segments": [...], "language": "<iso639-1>"}``.
-    ``language`` may be ``None``/``"auto"`` to enable detection.
+    Returns ``{"segments": [...], "language": "<iso639-1>", "device": "cuda"|"cpu"}``.
+    ``language`` may be ``None``/``"auto"`` to enable detection. If a CUDA
+    run fails (e.g. out of memory on a small GPU), it automatically retries
+    on the CPU so the job never dies because of the GPU.
     """
     whisper = importlib.import_module("whisper")
     lang = None if language in (None, "", "auto") else language
+    target = resolve_device(device)
 
-    with _infer_lock:
-        model = load_model(model_size)
+    def _run(dev: str):
+        model = load_model(model_size, dev)
         restore = _install_progress_hook(on_progress, cancel_event)
         try:
             if cancel_event is not None and cancel_event.is_set():
                 raise PipelineCancelled()
-            result = whisper.transcribe(model, audio_path, language=lang, verbose=False)
+            return whisper.transcribe(
+                model,
+                audio_path,
+                language=lang,
+                verbose=False,
+                fp16=(dev == "cuda"),
+            )
         finally:
             if restore:
                 restore()
 
+    with _infer_lock:
+        try:
+            result = _run(target)
+        except PipelineCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 — GPU failure → CPU retry
+            if target != "cuda":
+                raise
+            torch = _torch()
+            if torch is not None:
+                try:
+                    torch.cuda.empty_cache()
+                except Exception:  # noqa: BLE001
+                    pass
+            clear_model_cache()
+            if on_note is not None:
+                try:
+                    on_note(
+                        f"GPU transcription failed ({type(exc).__name__}: {exc}) — "
+                        "retrying on CPU…"
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            target = "cpu"
+            result = _run(target)
+
     segments = [seg for seg in result.get("segments", []) if seg.get("text", "").strip()]
     detected = result.get("language") or lang or "en"
-    return {"segments": segments, "language": detected}
+    return {"segments": segments, "language": detected, "device": target}

@@ -41,6 +41,8 @@ from core import subtitles
 from core import credit as credit_mod
 from core.models import Cue, JobOptions, Stage, LANGUAGES, MODEL_SIZES, ENGINES, OUTPUT_FORMATS, DEFAULT_ENGINE
 from core.pipeline import burn_status
+from core.transcribe import device_info
+from core.youtube import youtube_support
 from web import jobs as jobs_module
 from web.jobs import dumps, manager, url_support
 from web.schemas import SubtitleUpdate
@@ -66,6 +68,12 @@ ALLOWED_EXTENSIONS = set(VIDEO_EXTENSIONS + AUDIO_EXTENSIONS)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     manager.start_sweeper()
+    # Warm PyTorch/GPU detection so the first /api/health call is instant
+    # (importing torch takes a few seconds on a cold start).
+    try:
+        await asyncio.to_thread(device_info)
+    except Exception:  # noqa: BLE001 — health still works without GPU info
+        pass
     yield
     manager.stop()
 
@@ -109,6 +117,8 @@ def _build_options(
     burn_video: bool,
     add_bom: bool,
     add_credit: bool = True,
+    device: str = "auto",
+    prefer_youtube_subs: Optional[str] = None,
 ) -> JobOptions:
     try:
         return JobOptions(
@@ -119,6 +129,8 @@ def _build_options(
             burn_video=_form_bool(burn_video, False),
             add_bom=_form_bool(add_bom, False),
             add_credit=_form_bool(add_credit, True),
+            device=device or "auto",
+            prefer_youtube_subs=_form_bool(prefer_youtube_subs, True),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -166,6 +178,8 @@ def health() -> dict:
         "audio_extensions": list(AUDIO_EXTENSIONS),
         "max_upload_mb": MAX_UPLOAD_MB,
         "url_support": url_support(),
+        "youtube": youtube_support(),
+        "device": device_info(),
         "burn": burn_status(),
         "credit": {"text": credit_mod.CREDIT_TEXT},
         "defaults": {
@@ -174,6 +188,8 @@ def health() -> dict:
             "engine": DEFAULT_ENGINE,
             "output_format": "both",
             "add_credit": True,
+            "device": "auto",
+            "prefer_youtube_subs": True,
         },
     }
 
@@ -208,6 +224,8 @@ async def upload(
     burn_video: bool = Form(False),
     add_bom: bool = Form(False),
     add_credit: Optional[str] = Form(None),
+    device: str = Form("auto"),
+    prefer_youtube_subs: Optional[str] = Form(None),
     output_dir: str = Form(""),
 ) -> dict:
     content_length = request.headers.get("content-length")
@@ -231,7 +249,7 @@ async def upload(
 
     options = _build_options(
         model_size, source_language, engine, output_format, burn_video, add_bom,
-        add_credit,
+        add_credit, device, prefer_youtube_subs,
     )
     job = manager.create(
         options=options,
@@ -277,6 +295,8 @@ async def upload_url(
     burn_video: bool = Form(False),
     add_bom: bool = Form(False),
     add_credit: Optional[str] = Form(None),
+    device: str = Form("auto"),
+    prefer_youtube_subs: Optional[str] = Form(None),
     output_dir: str = Form(""),
 ) -> dict:
     url = url.strip()
@@ -289,7 +309,7 @@ async def upload_url(
         )
     options = _build_options(
         model_size, source_language, engine, output_format, burn_video, add_bom,
-        add_credit,
+        add_credit, device, prefer_youtube_subs,
     )
     job = manager.create(
         options=options,

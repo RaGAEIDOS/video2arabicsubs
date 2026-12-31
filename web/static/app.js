@@ -18,18 +18,26 @@ const I18N = {
     'upload.urlHint': 'يتطلب تثبيت yt-dlp على الخادم.',
     'opt.title': 'خيارات المعالجة',
     'opt.model': 'نموذج Whisper',
+    'opt.device': 'جهاز التشغيل',
+    'opt.deviceAuto': 'تلقائي (GPU إن توفر)',
+    'opt.deviceGpu': 'GPU (CUDA)',
+    'opt.deviceCpu': 'CPU فقط',
     'opt.engine': 'لغة الترجمة',
     'opt.engineGoogle': 'العربية (ترجمة جوجل)',
     'opt.engineLocal': 'العربية (بدون إنترنت — محلي)',
     'opt.engineNone': 'الإنجليزية (بدون ترجمة)',
     'opt.format': 'صيغة الملف',
     'opt.fmtBoth': 'SRT + VTT',
+    'opt.youtube': 'استخدام الترجمة العربية الموجودة على يوتيوب إن وُجدت',
+    'opt.youtubeBadge': 'YouTube',
+    'opt.youtubeHint': 'إن كان الفيديو من يوتيوب (أو ملفاً يحمل رابط يوتيوب في بياناته) وله ترجمة عربية جاهزة فستُستخدم مباشرة دون Whisper أو ترجمة. وإلا يعمل النموذج تلقائياً.',
+    'opt.browse': 'استعراض…',
     'opt.credit': 'إضافة سطر الترويج في نهاية الترجمة',
     'opt.creditBadge': 'ترويج',
     'opt.creditHint': '«تم الترجمة بواسطة …» — يظهر كآخر سطر ظاهر ثواني في نهاية الفيديو.',
     'opt.outDir': '📁 مجلد حفظ الناتج (اختياري)',
-    'opt.outDirPh': '/home/meuor/Videos/subtitles',
-    'opt.outDirHint': 'تُنسخ ملفات الترجمة (والفيديو المُحروق) إلى هذا المجلد على الخادم فور انتهاء المعالجة.',
+    'opt.outDirPh': 'C:\\Users\\me\\Videos\\subtitles',
+    'opt.outDirHint': 'تُنسخ ملفات الترجمة (والفيديو المُحروق) إلى هذا المجلد فور انتهاء المعالجة.',
     'opt.burn': 'حرق الترجمة داخل نسخة من الفيديو',
     'opt.burnBadge': 'FFmpeg',
     'opt.burnUnavailable': 'الحرق غير متاح',
@@ -52,6 +60,10 @@ const I18N = {
     'dl.srt': '⬇ SRT',
     'dl.vtt': '⬇ VTT',
     'dl.video': '⬇ الفيديو المُحروق',
+    'dl.openFolder': '📂 فتح مجلد الحفظ',
+    'dl.saved': 'تم الحفظ في: {path}',
+    'dl.saveFailed': 'تعذر حفظ الملف',
+    'toast.youtube': 'تم استخدام الترجمة العربية الجاهزة من يوتيوب ✓',
     'editor.count': 'عدد الأسطر',
     'editor.add': '＋ سطر',
     'editor.save': '💾 حفظ التعديلات',
@@ -90,18 +102,26 @@ const I18N = {
     'upload.urlHint': 'Requires yt-dlp installed on the server.',
     'opt.title': 'Processing options',
     'opt.model': 'Whisper model',
+    'opt.device': 'Compute device',
+    'opt.deviceAuto': 'Auto (GPU if available)',
+    'opt.deviceGpu': 'GPU (CUDA)',
+    'opt.deviceCpu': 'CPU only',
     'opt.engine': 'Subtitle language',
     'opt.engineGoogle': 'Arabic (Google translation)',
     'opt.engineLocal': 'Arabic (offline — local)',
     'opt.engineNone': 'English (no translation)',
     'opt.format': 'Output format',
     'opt.fmtBoth': 'SRT + VTT',
+    'opt.youtube': 'Reuse existing Arabic YouTube subtitles when available',
+    'opt.youtubeBadge': 'YouTube',
+    'opt.youtubeHint': 'If the video comes from YouTube (or a local file carries a YouTube link in its metadata) and already has Arabic captions, they are used directly — no Whisper or translation. Otherwise the model runs as usual.',
+    'opt.browse': 'Browse…',
     'opt.credit': 'Append the promo credit at the end',
     'opt.creditBadge': 'Promo',
     'opt.creditHint': '“Translated by …” — shows as a final visible cue for a few seconds.',
     'opt.outDir': '📁 Save-to folder (optional)',
-    'opt.outDirPh': '/home/meuor/Videos/subtitles',
-    'opt.outDirHint': 'Subtitle files (and the burned video) are copied to this folder on the server as soon as processing finishes.',
+    'opt.outDirPh': 'C:\\Users\\me\\Videos\\subtitles',
+    'opt.outDirHint': 'Subtitle files (and the burned video) are copied to this folder as soon as processing finishes.',
     'opt.burn': 'Burn subtitles into a copy of the video',
     'opt.burnBadge': 'FFmpeg',
     'opt.burnUnavailable': 'Burn-in unavailable',
@@ -124,6 +144,10 @@ const I18N = {
     'dl.srt': '⬇ SRT',
     'dl.vtt': '⬇ VTT',
     'dl.video': '⬇ Burned video',
+    'dl.openFolder': '📂 Open save folder',
+    'dl.saved': 'Saved to: {path}',
+    'dl.saveFailed': 'Could not save the file',
+    'toast.youtube': 'Used existing Arabic captions from YouTube ✓',
     'editor.count': 'Cues',
     'editor.add': '＋ Add cue',
     'editor.save': '💾 Save edits',
@@ -343,6 +367,36 @@ function populateOptions() {
 
   $('maxSizeLabel').textContent = `${h.max_upload_mb} MB`;
 
+  /* GPU / CPU status + hint */
+  const dev = h.device || {};
+  const badge = $('deviceBadge');
+  if (badge && dev.device) {
+    badge.classList.remove('hidden');
+    badge.classList.add('inline-flex');
+    badge.classList.toggle('text-teal-300', dev.device === 'cuda');
+    badge.textContent = dev.device === 'cuda'
+      ? `⚡ GPU${dev.gpu_name ? ' · ' + dev.gpu_name : ''}`
+      : 'CPU';
+    badge.title = dev.reason || '';
+  }
+  const deviceHint = $('deviceHint');
+  if (deviceHint) deviceHint.textContent = dev.reason || '';
+  const gpuOpt = $('optDevice') ? $('optDevice').querySelector('option[value="cuda"]') : null;
+  if (gpuOpt) {
+    gpuOpt.disabled = !dev.cuda_available;
+    gpuOpt.textContent = dev.cuda_available
+      ? t('opt.deviceGpu')
+      : `${t('opt.deviceGpu')} — ${state.lang === 'ar' ? 'غير متاح' : 'unavailable'}`;
+  }
+
+  /* YouTube Arabic captions availability */
+  const ytBox = $('optYoutube');
+  if (ytBox) {
+    const ytOk = Boolean(h.youtube && h.youtube.arabic_subtitles);
+    ytBox.disabled = !ytOk;
+    if (!ytOk) ytBox.checked = false;
+  }
+
   if (!h.url_support) $('tabUrl').classList.add('hidden');
   if (state.source === 'url' && !h.url_support) switchSource('file');
 
@@ -431,6 +485,8 @@ function collectOptions() {
     burn_video: $('optBurn').checked,
     add_bom: $('optBom').checked,
     add_credit: $('optCredit') ? $('optCredit').checked : true,
+    device: $('optDevice') ? $('optDevice').value : 'auto',
+    prefer_youtube_subs: $('optYoutube') ? $('optYoutube').checked : true,
     output_dir: $('optOutDir').value.trim(),
   };
 }
@@ -577,6 +633,7 @@ async function onTerminal() {
       state.job = { ...state.job, ...status };
       renderJob();
       renderStepper();
+      if (status.captions_source === 'youtube') toast(t('toast.youtube'), 'success', 6000);
       if (status.has_subtitles) await loadEditor();
     } catch (err) {
       toast(err.message, 'error');
@@ -950,16 +1007,65 @@ function renderDownloadBar() {
   }
   const files = state.job.files || [];
   bar.innerHTML = '';
+  const bridge = window.pywebview && window.pywebview.api;
+  const baseName = ((state.job.original_filename || 'video')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[\\/:*?"<>|]+/g, '_') || 'video');
   const makePill = (fmt, key, primary) => {
     const a = document.createElement('a');
     a.className = 'dl-pill' + (primary ? ' dl-primary' : '');
     a.textContent = t(key);
     a.href = downloadURL(fmt);
+    const ext = fmt === 'video' ? '.subtitled.mp4' : `.${fmt}`;
+    a.dataset.filename = baseName + ext;
+    a.addEventListener('click', async (e) => {
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || !api.save_file) return;  // browser: normal anchor download
+      e.preventDefault();
+      try {
+        const saved = await api.save_file(a.getAttribute('href'), a.dataset.filename);
+        if (saved) toast(t('dl.saved').replace('{path}', saved), 'success', 6000);
+      } catch (_) {
+        toast(t('dl.saveFailed'), 'error');
+      }
+    });
     return a;
   };
   bar.appendChild(makePill('srt', 'dl.srt', true));
   bar.appendChild(makePill('vtt', 'dl.vtt', false));
   if (files.includes('video')) bar.appendChild(makePill('video', 'dl.video', false));
+  if (bridge && state.job.output_dir) {
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'dl-pill';
+    openBtn.textContent = t('dl.openFolder');
+    openBtn.addEventListener('click', async () => {
+      try { await window.pywebview.api.open_folder(state.job.output_dir); } catch (_) { /* noop */ }
+    });
+    bar.appendChild(openBtn);
+  }
+}
+
+/* ── desktop bridge (pywebview) ───────────────────────────────────── */
+let _bridgeBound = false;
+function setupDesktopBridge() {
+  const api = window.pywebview && window.pywebview.api;
+  if (!api) return;
+  const btn = $('browseOutDir');
+  if (btn) btn.classList.remove('hidden');
+  if (_bridgeBound) return;
+  _bridgeBound = true;
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      try {
+        const dir = await api.choose_folder();
+        if (dir) {
+          $('optOutDir').value = dir;
+          localStorage.setItem('v2a_outdir', dir);
+        }
+      } catch (_) { /* user cancelled */ }
+    });
+  }
 }
 
 /* ── reset ────────────────────────────────────────────────────────── */
@@ -1091,8 +1197,16 @@ function bindEvents() {
 
 /* ── init ─────────────────────────────────────────────────────────── */
 async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const qlang = params.get('lang');
+  if (qlang === 'ar' || qlang === 'en') {
+    state.lang = qlang;
+    localStorage.setItem('v2a_lang', qlang);
+  }
   bindEvents();
   applyI18n();
+  window.addEventListener('pywebviewready', setupDesktopBridge);
+  setupDesktopBridge();
   $('optOutDir').value = localStorage.getItem('v2a_outdir') || '';
   try {
     state.health = await fetchJSON('/api/health');

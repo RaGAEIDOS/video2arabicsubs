@@ -86,6 +86,7 @@ class Job:
         self.cues: Optional[List[Cue]] = None
         self.files: Dict[str, str] = {}           # srt / vtt / video → abs path
         self.media_path: Optional[Path] = None
+        self.captions_source: Optional[str] = None  # "youtube" | "whisper"
 
         self.created_at = time.time()
         self.updated_at = self.created_at
@@ -117,6 +118,7 @@ class Job:
                 "output_dir": self.output_dir,
                 "options": self.options.to_dict(),
                 "has_subtitles": self.cues is not None,
+                "captions_source": self.captions_source,
                 "files": sorted(self.files.keys()),
                 "created_at": self.created_at,
                 "updated_at": self.updated_at,
@@ -141,6 +143,7 @@ class Job:
             self.warnings = []
             self.cues = None
             self.files = {}
+            self.captions_source = None
             self.cancel_event = threading.Event()  # the old event may be set
             self.updated_at = time.time()
             self._append_log("↻ Retrying — resuming from cached progress…", self.updated_at)
@@ -407,6 +410,7 @@ class JobManager:
                 progress_offset=offset,
                 progress_scale=scale,
                 cache_dir=str(job.dir),
+                source_url=job.url or None,
             )
 
             with job._lock:
@@ -415,6 +419,7 @@ class JobManager:
                 job.language = result.language
                 job.duration = result.duration
                 job.warnings = result.warnings
+                job.captions_source = result.captions_source
             for warning in result.warnings:
                 job.add_log(f"⚠ {warning}")
             job.copy_outputs()  # results land in the user-chosen save folder

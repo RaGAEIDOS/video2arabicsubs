@@ -55,7 +55,7 @@ def fake_extract(video_path, output_dir=None, cancel_event=None):
 
 
 def fake_transcribe(audio_path, model_size="small", language="en",
-                    on_progress=None, cancel_event=None):
+                    on_progress=None, cancel_event=None, **_kw):
     if on_progress:
         on_progress(0.5)
     if cancel_event is not None and cancel_event.is_set():
